@@ -169,6 +169,10 @@ def find_tool(name):
         return p
     roots = [os.environ.get('ANDROID_SDK_ROOT'), os.environ.get('ANDROID_HOME'),
              os.path.expanduser('~/android-sdk')]
+    sm = shutil.which('sdkmanager')
+    if sm:
+        # sdkmanager 位于 <SDK>/cmdline-tools/<ver>/bin
+        roots.append(os.path.dirname(os.path.dirname(os.path.dirname(sm))))
     for root in roots:
         if not root:
             continue
