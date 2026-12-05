@@ -66,6 +66,15 @@ jobs:
       - name: 构建 手机版 + TV 版
         run: gradle assemblePhoneRelease assembleTvRelease --no-daemon --stacktrace
 
+      # zopfli 极限重压缩（只换压缩不动功能）+ zipalign + 同密钥重签，保持可覆盖安装
+      - name: 瘦身：zopfli 重压缩 + 重签名
+        run: |
+          python3 -m pip install --quiet --break-system-packages zopfli \
+            || python3 -m pip install --quiet zopfli
+          # setup-android 只装 cmdline-tools + platform-tools，这里补 build-tools（zipalign/apksigner）
+          sdkmanager "build-tools;34.0.0" < /dev/null > /dev/null
+          python3 scripts/repack-apk.py app/build/outputs/apk
+
       - name: 整理产物
         run: |
           mkdir -p out
