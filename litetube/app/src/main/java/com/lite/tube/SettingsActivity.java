@@ -1,0 +1,207 @@
+package com.lite.tube;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.graphics.Color;
+import android.os.Bundle;
+import android.view.KeyEvent;
+import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.util.List;
+
+/** 设置页：节点选择、添加代理、开关、界面模式等。所有控件都可用遥控器聚焦。 */
+public class SettingsActivity extends Activity {
+    private Prefs prefs;
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        prefs = new Prefs(this);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        build();
+    }
+
+    private void toast(final String s) {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                Toast.makeText(SettingsActivity.this, s, Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
+    private void add(LinearLayout col, View v) {
+        col.addView(v, Ui.row(this));
+    }
+
+    private void build() {
+        ScrollView sv = new ScrollView(this);
+        sv.setBackgroundColor(0xFF121212);
+        sv.setFillViewport(true);
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        int p = Ui.dp(this, 32);
+        col.setPadding(p, Ui.dp(this, 20), p, p);
+        sv.addView(col);
+
+        add(col, Ui.text(this, "LiteTube 设置", 26, 0xFFFF4E45));
+        List<String> nodes = prefs.nodes();
+        int sel = prefs.selected();
+        String cur = nodes.isEmpty() ? "无" : VlessParser.label(nodes.get(sel));
+        add(col, Ui.text(this, "代理：" + (prefs.proxyOn() ? "开" : "关") + "    当前节点：" + cur
+                + "    内核：" + (XrayManager.isRunning() ? "运行中" : "未运行"), 15, 0xFFAAAAAA));
+
+        TextView first = Ui.btn(this, "▶ 返回播放", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                finish();
+            }
+        });
+        add(col, first);
+
+        add(col, Ui.btn(this, "代理开关：" + (prefs.proxyOn() ? "开（点击关闭，直连）" : "关（点击开启）"),
+                new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        prefs.setProxyOn(!prefs.proxyOn());
+                        build();
+                    }
+                }));
+
+        add(col, Ui.btn(this, "＋ 添加代理（二维码 / 订阅链接）", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startActivity(new Intent(SettingsActivity.this, AddProxyActivity.class));
+            }
+        }));
+
+        if (!prefs.sub().isEmpty()) {
+            add(col, Ui.btn(this, "↻ 更新订阅", new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    toast("正在更新订阅…");
+                    new Thread(new Runnable() {
+                        @Override
+                        public void run() {
+                            toast(Importer.run(getApplicationContext(), prefs.sub()));
+                            runOnUiThread(new Runnable() {
+                                @Override
+                                public void run() {
+                                    build();
+                                }
+                            });
+                        }
+                    }).start();
+                }
+            }));
+        }
+
+        add(col, Ui.btn(this, "⏱ 测试当前代理延迟", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (!XrayManager.isRunning()) {
+                    toast("代理未运行（返回播放后会自动启动）");
+                    return;
+                }
+                toast("测试中…");
+                new Thread(new Runnable() {
+                    @Override
+                    public void run() {
+                        int ms = XrayManager.latency();
+                        toast(ms < 0 ? "代理不通 / 超时" : "延迟 " + ms + " ms");
+                    }
+                }).start();
+            }
+        }));
+
+        add(col, Ui.btn(this, "界面模式：" + (prefs.tvMode() ? "TV 界面（遥控器 + 电视码登录）" : "手机界面（触屏）"),
+                new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        prefs.setTvMode(!prefs.tvMode());
+                        build();
+                    }
+                }));
+
+        if (prefs.tvMode()) {
+            add(col, Ui.btn(this, "TV 界面标识(UA)：" + Prefs.UA_NAMES[prefs.ua() % Prefs.UA_NAMES.length]
+                    + "（打不开/白屏时切换）", new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    prefs.setUa(prefs.ua() + 1);
+                    build();
+                }
+            }));
+        }
+
+        add(col, Ui.btn(this, "🧹 清理缓存", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Janitor.clearAll(SettingsActivity.this);
+                toast("缓存已清理（登录状态保留）");
+            }
+        }));
+
+        add(col, Ui.btn(this, "⏻ 退出应用", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Intent i = new Intent(SettingsActivity.this, MainActivity.class);
+                i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                i.putExtra("exit", true);
+                startActivity(i);
+            }
+        }));
+
+        add(col, Ui.text(this, "\n节点列表（点击选择，右侧删除）", 16, Color.WHITE));
+        if (nodes.isEmpty()) add(col, Ui.text(this, "暂无节点，请先添加。", 15, 0xFF888888));
+        for (int i = 0; i < nodes.size(); i++) {
+            final int idx = i;
+            LinearLayout r = new LinearLayout(this);
+            r.setOrientation(LinearLayout.HORIZONTAL);
+            TextView s = Ui.btn(this, (i == sel ? "● " : "○ ") + VlessParser.label(nodes.get(i)),
+                    new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            prefs.select(idx);
+                            build();
+                        }
+                    });
+            TextView d = Ui.btn(this, "删除", new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    List<String> l = prefs.nodes();
+                    l.remove(idx);
+                    int ns = prefs.selected();
+                    if (idx < ns) ns--;
+                    prefs.saveNodes(l, ns);
+                    build();
+                }
+            });
+            r.addView(s, new LinearLayout.LayoutParams(0, -2, 1f));
+            LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(-2, -2);
+            dl.leftMargin = Ui.dp(this, 8);
+            r.addView(d, dl);
+            add(col, r);
+        }
+
+        setContentView(sv);
+        first.requestFocus();
+    }
+
+    @Override
+    public boolean onKeyDown(int k, KeyEvent e) {
+        if (k == KeyEvent.KEYCODE_MENU) {
+            finish();
+            return true;
+        }
+        return super.onKeyDown(k, e);
+    }
+}
