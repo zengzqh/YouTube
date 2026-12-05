@@ -215,7 +215,7 @@ def repack(apk, skip_sign, cache):
     ks_alias = os.environ.get('KS_ALIAS', 'lt')
     aligned, signed = apk + '.align', apk + '.signed'
     try:
-        run([find_tool('zipalign'), '-f', '-p4', tmp, aligned])
+        run([find_tool('zipalign'), '-f', '-p', '4', tmp, aligned])
         run([find_tool('apksigner'), 'sign',
              '--ks', ks, '--ks-pass', 'env:KS_PASS',
              '--key-pass', 'env:KS_PASS', '--ks-key-alias', ks_alias,
