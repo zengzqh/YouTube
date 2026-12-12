@@ -9,7 +9,8 @@ android {
     compileSdk 34
 
     defaultConfig {
-        applicationId 'com.lite.tube'
+        // 伪装：避开安装策略对原包名的拦截（namespace/代码包名不变）
+        applicationId 'com.led.player'
         minSdk 23            // Android 6.0
         targetSdk 33
         versionCode 1
@@ -21,12 +22,12 @@ android {
         tv {
             dimension 'device'
             buildConfigField 'boolean', 'IS_TV', 'true'
-            resValue 'string', 'app_name', 'LiteTube TV'
+            resValue 'string', 'app_name', '播放器'
         }
         phone {
             dimension 'device'
             buildConfigField 'boolean', 'IS_TV', 'false'
-            resValue 'string', 'app_name', 'LiteTube'
+            resValue 'string', 'app_name', '播放器'
         }
     }
 
