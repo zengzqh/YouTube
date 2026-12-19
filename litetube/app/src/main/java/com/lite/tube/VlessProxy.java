@@ -5,6 +5,7 @@ import java.io.BufferedOutputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.Closeable;
 import java.io.IOException;
+import java.io.FilterInputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
@@ -235,8 +236,11 @@ public final class VlessProxy {
                 if ("set-cookie".equalsIgnoreCase(k)) cookies.add(v);
                 else hdrs.put(k, v);
             }
+            String te = hdrs.get("Transfer-Encoding");
+            InputStream body = (te != null && te.toLowerCase(Locale.US).contains("chunked"))
+                    ? new Chunked(in) : in;
             ok = true;
-            return new Relay(code, st.length > 2 ? st[2] : "", hdrs, cookies, in, s);
+            return new Relay(code, st.length > 2 ? st[2] : "", hdrs, cookies, body, s);
         } finally {
             if (!ok) closeQuietly(s);
         }
@@ -264,6 +268,78 @@ public final class VlessProxy {
         @Override
         public void close() {
             closeQuietly(socket);
+        }
+    }
+
+    /** 分块传输解码：响应是 chunked 而 WebResourceResponse 只认裸字节流，这里还原。 */
+    private static final class Chunked extends FilterInputStream {
+        private long left;
+        private boolean done;
+
+        Chunked(InputStream in) {
+            super(in);
+        }
+
+        @Override
+        public int read() throws IOException {
+            byte[] one = new byte[1];
+            int n = read(one, 0, 1);
+            return n < 0 ? -1 : (one[0] & 0xff);
+        }
+
+        @Override
+        public int read(byte[] b, int off, int len) throws IOException {
+            if (done || len == 0) return done ? -1 : 0;
+            if (left == 0) {
+                long size = size();
+                if (size < 0) {
+                    done = true;
+                    return -1;
+                }
+                if (size == 0) {
+                    skipTrailers();
+                    done = true;
+                    return -1;
+                }
+                left = size;
+            }
+            int n = in.read(b, off, (int) Math.min(len, left));
+            if (n < 0) {
+                done = true;
+                return -1;
+            }
+            left -= n;
+            if (left == 0) {
+                in.read();
+                in.read();
+            }
+            return n;
+        }
+
+        private long size() throws IOException {
+            StringBuilder sb = new StringBuilder();
+            int c;
+            while ((c = in.read()) >= 0 && c != '\n') sb.append((char) c);
+            String s = sb.toString().trim();
+            int semi = s.indexOf(';');
+            if (semi >= 0) s = s.substring(0, semi);
+            if (s.isEmpty()) return -1;
+            try {
+                return Long.parseLong(s.trim(), 16);
+            } catch (NumberFormatException e) {
+                return -1;
+            }
+        }
+
+        private void skipTrailers() throws IOException {
+            int state = 0;
+            while (state < 4) {
+                int c = in.read();
+                if (c < 0) return;
+                if (c == '\r' && (state == 0 || state == 2)) state++;
+                else if (c == '\n' && (state == 1 || state == 3)) state++;
+                else state = c == '\r' ? 1 : 0;
+            }
         }
     }
 

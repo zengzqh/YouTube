@@ -40,7 +40,9 @@ public final class SelfTest {
                 }
                 String httpMsg;
                 try {
-                    httpMsg = http(httpPort);
+                    httpMsg = http(httpPort, "/hello");
+                    String chunked = http(httpPort, "/chunked");
+                    if (!"通".equals(chunked)) httpMsg = "chunked " + chunked;
                 } catch (Exception e) {
                     httpMsg = "异常 " + e;
                 }
@@ -63,10 +65,10 @@ public final class SelfTest {
     }
 
     /** 请求拦截模式（老 WebView 兜底）：VlessProxy.get 应该拿到目标页面的完整响应。 */
-    private static String http(int httpPort) throws Exception {
+    private static String http(int httpPort, String path) throws Exception {
         VlessProxy.Relay res = null;
         try {
-            res = VlessProxy.get("GET", "http://127.0.0.1:" + httpPort + "/hello", null);
+            res = VlessProxy.get("GET", "http://127.0.0.1:" + httpPort + path, null);
             System.out.println("        [debug] 响应状态 " + res.status + "，头 " + res.headers.keySet());
             int want = 64;
             String cl = res.headers.get("Content-Length");

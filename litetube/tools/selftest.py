@@ -278,10 +278,19 @@ def http_worker(conn):
             if not d:
                 return
             buf += d
+        head = buf.split(b"\r\n", 1)[0]
+        path = head.split(b" ")[1] if b" " in head else b"/"
         body = b"hello-vless"
-        conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n"
-                     b"Content-Length: " + str(len(body)).encode() + b"\r\n"
-                     b"Connection: close\r\n\r\n" + body)
+        if path.startswith(b"/chunked"):
+            conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n"
+                         b"Transfer-Encoding: chunked\r\nConnection: close\r\n\r\n")
+            conn.sendall(b"6\r\nhello-\r\n")
+            conn.sendall(b"5\r\nvless\r\n")
+            conn.sendall(b"0\r\n\r\n")
+        else:
+            conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n"
+                         b"Content-Length: " + str(len(body)).encode() + b"\r\n"
+                         b"Connection: close\r\n\r\n" + body)
     except Exception:
         pass
     finally:

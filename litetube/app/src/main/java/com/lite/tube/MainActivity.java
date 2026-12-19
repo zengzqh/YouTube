@@ -253,7 +253,7 @@ public class MainActivity extends Activity {
             Map<String, String> hdrs = new HashMap<String, String>();
             for (Map.Entry<String, String> e : res.headers.entrySet()) {
                 String lk = e.getKey().toLowerCase();
-                if ("content-type".equals(lk) || "set-cookie".equals(lk) || "content-length".equals(lk)
+                if ("content-type".equals(lk) || "set-cookie".equals(lk)
                         || "transfer-encoding".equals(lk) || "connection".equals(lk)) continue;
                 hdrs.put(e.getKey(), e.getValue());
             }
