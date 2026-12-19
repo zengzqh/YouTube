@@ -234,8 +234,6 @@ final class Upstream {
                 byte[] r = c.doFinal(data);
                 incNonce(nonce);
                 return r;
-            } catch (IOException e) {
-                throw e;
             } catch (Exception e) {
                 throw new IOException("ss 加密失败: " + e);
             }
