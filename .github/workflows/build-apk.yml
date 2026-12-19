@@ -203,7 +203,7 @@ jobs:
 
             - 默认内核 **Xray**：支持 `REALITY`、`gRPC`、`XHTTP`、`HTTPUpgrade`、`h2`，以及 `tcp`/`ws` + `tls`/`reality`/`none`
             - 设置里可切换 **内核：自动 / Xray / 极轻（纯 Java）**；自动 = Xray 起不来时回退纯 Java，失败原因显示在自检里
-            - Xray 以 `libxray.so` 随包分发（约 13 MB/A​​BI，压缩后），按 CPU 架构拆包，每个 APK 只带自己那份
+            - Xray 以 `libxray.so` 随包分发（约 13 MB/架构，压缩后），按 CPU 架构拆包，每个 APK 只带自己那份
             - 不带 geoip/geosite（省 20+ MB）：服务器地址在 App 内解析成 IP 再交给内核，不依赖 `/etc/resolv.conf`
             - 老 WebView（小米电视 Android 6）的请求拦截、自检、三种代理方式全部保留
 
@@ -216,4 +216,4 @@ jobs:
             | app-phone-arm64-v8a-release.apk | 手机 64 位（现代手机） | ~13 MB |
 
             > 32 位包用官方 `Xray-linux-arm32-v7a`（Go 静态编译，不依赖 glibc），64 位用 `Xray-android-arm64-v8a`。
-            > 内核已无原生代码，各架构包内容相同，按名字选即可。
+            > 每个包只带自己架构的内核，不要互相替代安装；只想省资源可以用设置里的「极轻（纯 Java）」内核。
