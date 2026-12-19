@@ -4,7 +4,7 @@
 流程：
   1. 起一个 echo 服务（目标站点替身）；
   2. 起 mock VLESS 服务器（TLS+TCP / TLS+WebSocket / 明文 TCP），解析 VLESS 头并转发；
-  3. 编译 tools/SelfTest.java（连同 app 里的三个内核类），让它通过 VlessProxy 走 CONNECT 回显；
+  3. 编译 tools/SelfTest.java（连同 app 里的三个内核类），让它通过纯 Java 内核（JavaEngine）走 CONNECT 回显；
   4. 全部通过返回 0。
 
 用法：

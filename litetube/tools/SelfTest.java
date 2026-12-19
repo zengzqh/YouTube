@@ -26,7 +26,7 @@ public final class SelfTest {
             String link = args[i];
             VlessParser.Node n = VlessParser.parse(link);
             String title = n == null ? link : (n.transport + "/" + n.security + " " + n.host + ":" + n.port);
-            String err = VlessProxy.start(link);
+            String err = JavaEngine.start(link);
             if (err != null) {
                 System.out.println("[FAIL] " + title + " → " + err);
                 fail++;
@@ -53,11 +53,11 @@ public final class SelfTest {
                     System.out.println("[ OK ] " + title + "（CONNECT 隧道 + 请求拦截 都通）");
                 } else {
                     System.out.println("[FAIL] " + title + " → 隧道回显：" + got + "，请求拦截：" + httpMsg);
-                    if (!"hello-vless".equals(got)) System.out.println("        最近错误：" + VlessProxy.lastError());
+                    if (!"hello-vless".equals(got)) System.out.println("        最近错误：" + JavaEngine.lastError());
                     fail++;
                 }
             } finally {
-                VlessProxy.stop();
+                JavaEngine.stop();
             }
         }
         if (fail > 0) {
@@ -67,11 +67,11 @@ public final class SelfTest {
         System.out.println("全部用例通过");
     }
 
-    /** 请求拦截模式（老 WebView 兜底）：VlessProxy.get 应该拿到目标页面的完整响应。 */
+    /** 请求拦截模式（老 WebView 兜底）：Tunnel.get 应该拿到目标页面的完整响应。 */
     private static String http(String url) throws Exception {
-        VlessProxy.Relay res = null;
+        VlessTunnel.Relay res = null;
         try {
-            res = VlessProxy.get("GET", url, null);
+            res = VlessTunnel.get("GET", url, null);
             System.out.println("        [debug] 响应状态 " + res.status + "，头 " + res.headers.keySet());
             int want = 64;
             String cl = res.headers.get("Content-Length");
@@ -96,7 +96,7 @@ public final class SelfTest {
     private static String echo(int echoPort) throws Exception {
         Socket s = new Socket();
         try {
-            s.connect(new InetSocketAddress("127.0.0.1", VlessProxy.PORT), 3000);
+            s.connect(new InetSocketAddress("127.0.0.1", VlessTunnel.PORT), 3000);
             s.setSoTimeout(10000);
             OutputStream out = s.getOutputStream();
             InputStream in = s.getInputStream();

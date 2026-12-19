@@ -1,13 +1,14 @@
 # LiteTube
 
 极简 YouTube 客户端（手机版 + 小米电视 / Android TV 版），Android 6.0+，面向中国大陆网络环境。
-**内置 VLESS 代理，内核为纯 Java 实现，APK 只有约 80 KB。**
+**内置 VLESS 代理，双内核：Xray-core（全协议，≈13 MB）或纯 Java 极轻内核（≈90 KB），可在设置里切换。**
 
 ```
 .
-├─ litetube/                 Android 源码（纯 Java，无 Kotlin / AppCompat / 原生二进制）
+├─ litetube/                 Android 源码（纯 Java，无 Kotlin / AppCompat）
 │  ├─ app/                   TV / 手机两个 flavor
-│  └─ tools/                 内核端到端自测（mock VLESS 服务器 + 回显用例）
+│  ├─ scripts/fetch-xray.sh  取 Xray 内核（jniLibs，构建前跑，不进仓库）
+│  └─ tools/                 内核端到端自测（mock VLESS 服务器 + Xray 配置自测）
 ├─ src/ index.html …         本仓库根目录的展示页（React + Vite，源码以内嵌 zip 形式提供下载）
 └─ .github/workflows/        构建 + 自测 + 发版
 ```
@@ -18,12 +19,29 @@
 
 | 文件 | 说明 | 体积 |
 |---|---|---|
-| `app-tv-armeabi-v7a-release.apk` | **小米电视 / Android 6 电视（32 位，最常用）** | ~90 KB |
-| `app-tv-arm64-v8a-release.apk` | 64 位电视 | ~80 KB |
-| `app-phone-armeabi-v7a-release.apk` | 手机版 32 位 | ~80 KB |
-| `app-phone-arm64-v8a-release.apk` | 手机版 64 位（现代手机） | ~80 KB |
+| `app-tv-armeabi-v7a-release.apk` | **小米电视 / Android 6 电视（32 位，最常用）** | ~13 MB |
+| `app-tv-arm64-v8a-release.apk` | 64 位电视 | ~13 MB |
+| `app-phone-armeabi-v7a-release.apk` | 手机版 32 位 | ~13 MB |
+| `app-phone-arm64-v8a-release.apk` | 手机版 64 位（现代手机） | ~13 MB |
 
 > 不确定电视架构就装 `armeabi-v7a`，64 位设备也能运行 32 位包。
+> 还在用 1.2.0 的 90 KB 包也没问题：那个版本只有纯 Java 内核，tcp/ws + tls 的节点照样能用。
+
+## 1.3.0：内核换回 Xray（REALITY / gRPC 都能用了）
+
+1.2.0 的纯 Java 内核只懂 tcp/ws + tls，遇到 REALITY / gRPC / XHTTP 节点就完全连不上。1.3.0 把 Xray-core 请了回来，
+但**和 1.0.x 的做法不同**，体积和兼容性都做了取舍：
+
+- **双内核**：默认 Xray-core（全协议）；设置页「内核」可切 自动 / Xray / 极轻（纯 Java）。
+  自动模式下 Xray 起不来（比如 32 位库被 ROM 禁了、内存不够）会**自动回退纯 Java**，原因写在设置页和自检里。
+- **体积控制**：Xray 压缩后约 12.5 MB/架构，所以按 ABI 拆包，每个 APK 只带自己那份；
+  **不带 geoip.dat / geosite.dat**（省 20+ MB，节点服务器地址在 App 内解析成 IP 再交给内核）；
+  32 位包用官方 `Xray-linux-arm32-v7a`（Go 静态编译，不依赖 glibc），64 位用 `Xray-android-arm64-v8a`。
+  内核以 `libxray.so` 形式随包分发，安装时解压到 `nativeLibraryDir`（这是 Android 上唯一允许 exec 应用私有目录之外的位置）。
+- **上层零改动**：两种内核都在 `127.0.0.1:10809` 开 HTTP 代理，WebView 代理、请求拦截、自检、测速全都照旧，
+  老 WebView（小米电视 Android 6）的那套兜底逻辑原样保留。
+- **配置生成有自测**：CI 里用纯 JDK 编译 `VlessParser` + `XrayConfig`，把 6 种典型节点（REALITY+gRPC、REALITY+tcp+vision、
+  ws+tls、tcp+http 伪装、httpupgrade、xhttp）转成 JSON 再用真解析器逐字段校验，避免配置写错导致静默连不上。
 
 ## 1.2.0：老 WebView 也能用（代理方式 + 自检）
 
@@ -67,8 +85,11 @@ APK 从 **12 MB 降到 80 KB**，启动更快、内存更省。
 
 ```bash
 cd litetube
+sh scripts/fetch-xray.sh          # 取 Xray 内核到 app/src/main/jniLibs（约 34 MB/架构，不进仓库）
 gradle assembleTvRelease assemblePhoneRelease
 ```
+
+只想要 90 KB 的极轻版本：跳过 `fetch-xray.sh` 即可，APK 里没有 `libxray.so` 时内核自动回退纯 Java。
 
 内核自测（会用 Python 起一个 mock VLESS 服务器，验证 TLS / WS / 明文三条链路）：
 

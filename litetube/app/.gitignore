@@ -1,0 +1,3 @@
+
+# Xray 内核二进制（约 34 MB/架构，构建前用 scripts/fetch-xray.sh 取，不进仓库）
+src/main/jniLibs/

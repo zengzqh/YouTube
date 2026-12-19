@@ -1,6 +1,7 @@
 package com.lite.tube;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
@@ -31,7 +32,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.InetSocketAddress;
-import java.net.Proxy;
 import java.net.URL;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -139,7 +139,7 @@ public class MainActivity extends Activity {
             public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl();
                 if (AdBlock.blocked(u)) return AdBlock.empty();
-                if (intercept && VlessProxy.isRunning()) {
+                if (intercept && Proxy.isRunning()) {
                     String m = r.getMethod();
                     if ("GET".equals(m) || "HEAD".equals(m)) {
                         WebResourceResponse x = relay(r);
@@ -236,7 +236,7 @@ public class MainActivity extends Activity {
      */
     private WebResourceResponse relay(WebResourceRequest r) {
         try {
-            VlessProxy.Relay res = VlessProxy.get(r.getMethod(), r.getUrl().toString(), r.getRequestHeaders());
+            Tunnel.Relay res = Tunnel.get(r.getMethod(), r.getUrl().toString(), r.getRequestHeaders());
             for (String ck : res.cookies) CookieManager.getInstance().setCookie(r.getUrl().toString(), ck);
 
             String ct = res.headers.get("Content-Type");
@@ -269,9 +269,9 @@ public class MainActivity extends Activity {
         HttpURLConnection c = null;
         try {
             URL url = new URL(r.getUrl().toString());
-            Proxy px = VlessProxy.isRunning()
-                    ? new Proxy(Proxy.Type.HTTP, new InetSocketAddress("127.0.0.1", VlessProxy.PORT))
-                    : Proxy.NO_PROXY;
+            java.net.Proxy px = Proxy.isRunning()
+                    ? new java.net.Proxy(java.net.Proxy.Type.HTTP, new InetSocketAddress("127.0.0.1", Tunnel.PORT))
+                    : java.net.Proxy.NO_PROXY;
             c = (HttpURLConnection) url.openConnection(px);
             c.setInstanceFollowRedirects(false);
             c.setConnectTimeout(15000);
@@ -340,12 +340,13 @@ public class MainActivity extends Activity {
             return;
         }
         say("正在连接代理…");
+        final Context app = getApplicationContext();
         intercept = want && useIntercept();
         new Thread(new Runnable() {
             @Override
             public void run() {
                 // 纯 Java 内核直接在本进程内起本地代理，失败时返回原因
-                final String err = want ? VlessProxy.start(nodes.get(sel)) : stopAndNull();
+                final String err = want ? Proxy.start(app, nodes.get(sel)) : stopAndNull();
                 runOnUiThread(new Runnable() {
                     @Override
                     public void run() {
@@ -370,7 +371,7 @@ public class MainActivity extends Activity {
     }
 
     private String stopAndNull() {
-        VlessProxy.stop();
+        Proxy.stop(this);
         return null;
     }
 
@@ -472,7 +473,7 @@ public class MainActivity extends Activity {
         }
         if (fin) {
             Janitor.run(this, 16);
-            VlessProxy.stop();
+            Proxy.stop(getApplicationContext());
             super.onDestroy();
             android.os.Process.killProcess(android.os.Process.myPid());
             return;

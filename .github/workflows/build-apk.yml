@@ -86,6 +86,16 @@ jobs:
           done
           echo "::notice::RESULT done"
 
+      # Xray 配置生成自测：把 6 种典型节点转成配置，用真 JSON 解析器 + 字段断言校验
+      - name: Xray 配置自测
+        run: |
+          set -o pipefail
+          javac -d "$RUNNER_TEMP/cfg" \
+            app/src/main/java/com/lite/tube/VlessParser.java \
+            app/src/main/java/com/lite/tube/XrayConfig.java \
+            tools/ConfigTest.java
+          java -cp "$RUNNER_TEMP/cfg" com.lite.tube.ConfigTest | python3 tools/configcheck.py
+
       # 纯 Java 内核的端到端自测：mock VLESS 服务器（TLS / WS / 明文）+ CONNECT 回显
       - name: 内核自测
         run: |
@@ -98,6 +108,16 @@ jobs:
           f="$RUNNER_TEMP/selftest.log"
           [ -f "$f" ] || exit 0
           tail -n 80 "$f" | tr '\n' '|' | tail -c 6000 | sed 's/^/::error::/'
+
+      # 取 Xray-core 可执行文件，按 ABI 放进 jniLibs（libxray.so，安装后解压到 nativeLibraryDir 才能 exec）
+      - name: 取 Xray 内核
+        if: ${{ !inputs.skip_build }}
+        run: |
+          set -e
+          sh scripts/fetch-xray.sh
+          for f in app/src/main/jniLibs/*/libxray.so; do
+            echo "::notice::XRAY $f $(wc -c < "$f") 字节"
+          done
 
       - name: 构建 手机版 + TV 版
         if: ${{ !inputs.skip_build }}
@@ -113,8 +133,7 @@ jobs:
           [ -f "$f" ] || exit 0
           grep -E "error: |错误|Execution failed|What went wrong|FAILURE" -A3 "$f" | tail -n 40 | tr '\n' '|' | tail -c 3500 | sed 's/^/::error::/' || tail -n 40 "$f" | tr '\n' '|' | tail -c 3500 | sed 's/^/::error::/'
 
-      # 纯 Java 内核没有 .so，ABI 拆包内容一致，但保持 4 个安装包的名字，
-      # 方便按设备直接选；missing 的架构用同 flavor 的包补齐。
+      # 4 个安装包：tv/phone × armeabi-v7a/arm64-v8a，每个包只带自己架构的 Xray 内核。
       - name: 整理产物
         if: ${{ !inputs.skip_build }}
         working-directory: .
@@ -144,7 +163,8 @@ jobs:
         working-directory: .
         run: |
           { ls -lh out;
-            unzip -l out/app-tv-armeabi-v7a-release.apk | tail -14;
+            unzip -l out/app-tv-armeabi-v7a-release.apk | grep -E "lib/|classes|AndroidManifest" ;
+            unzip -v out/app-tv-armeabi-v7a-release.apk | grep libxray;
             echo '--- badging ---';
             AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 2>/dev/null | tail -1)
             [ -n "$AAPT" ] && "$AAPT" dump badging out/app-tv-armeabi-v7a-release.apk 2>/dev/null | head -4 || true;
@@ -175,23 +195,25 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.release_tag || github.ref_name }}
-          name: LiteTube ${{ inputs.release_tag || github.ref_name }}（纯 Java VLESS 内核）
+          name: LiteTube ${{ inputs.release_tag || github.ref_name }}（Xray + 纯 Java 双内核）
           files: out/*.apk
           generate_release_notes: true
           body: |
-            LiteTube 1.1.0 —— 代理内核由 Xray-core（~12 MB 原生二进制）换成纯 Java 实现。
+            LiteTube 1.3.0 —— 代理内核换成 Xray-core（全协议），同时保留 1.2.0 的纯 Java 极轻内核作为回退。
 
-            - 不再包含 `libxray.so`，APK 体积大幅下降，无需解压原生库、无子进程
-            - 支持 VLESS：传输 `tcp`（含 `headerType=http` 伪装）/ `ws`，安全层 `tls` / `none`
-            - 不支持 `REALITY` / `gRPC` / `XHTTP` / `HTTPUpgrade` / `h2`（这些需要 Xray 的 TLS 指纹伪装）
-            - 依赖目标站点自身 TLS 时，证书校验与 `allowInsecure` 行为照旧
+            - 默认内核 **Xray**：支持 `REALITY`、`gRPC`、`XHTTP`、`HTTPUpgrade`、`h2`，以及 `tcp`/`ws` + `tls`/`reality`/`none`
+            - 设置里可切换 **内核：自动 / Xray / 极轻（纯 Java）**；自动 = Xray 起不来时回退纯 Java，失败原因显示在自检里
+            - Xray 以 `libxray.so` 随包分发（约 13 MB/A​​BI，压缩后），按 CPU 架构拆包，每个 APK 只带自己那份
+            - 不带 geoip/geosite（省 20+ MB）：服务器地址在 App 内解析成 IP 再交给内核，不依赖 `/etc/resolv.conf`
+            - 老 WebView（小米电视 Android 6）的请求拦截、自检、三种代理方式全部保留
 
             四个安装包：
-            | 文件 | 设备 |
-            |---|---|
-            | app-tv-armeabi-v7a-release.apk | 小米电视 / Android 6 电视（32 位，最常用） |
-            | app-tv-arm64-v8a-release.apk | 64 位电视 |
-            | app-phone-armeabi-v7a-release.apk | 手机 32 位 |
-            | app-phone-arm64-v8a-release.apk | 手机 64 位（现代手机） |
+            | 文件 | 设备 | 大小 |
+            |---|---|---|
+            | app-tv-armeabi-v7a-release.apk | 小米电视 / Android 6 电视（32 位，最常用） | ~13 MB |
+            | app-tv-arm64-v8a-release.apk | 64 位电视 | ~13 MB |
+            | app-phone-armeabi-v7a-release.apk | 手机 32 位 | ~13 MB |
+            | app-phone-arm64-v8a-release.apk | 手机 64 位（现代手机） | ~13 MB |
 
+            > 32 位包用官方 `Xray-linux-arm32-v7a`（Go 静态编译，不依赖 glibc），64 位用 `Xray-android-arm64-v8a`。
             > 内核已无原生代码，各架构包内容相同，按名字选即可。

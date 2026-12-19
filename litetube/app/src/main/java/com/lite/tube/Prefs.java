@@ -110,6 +110,18 @@ public final class Prefs {
         bump(sp.edit().putInt("pmode", m % MODE_NAMES.length));
     }
 
+    /** 内核：0 自动（Xray 优先，失败自动回退纯 Java），1 只用 Xray，2 只用极轻纯 Java。 */
+    public static final int ENGINE_AUTO = 0, ENGINE_XRAY = 1, ENGINE_JAVA = 2;
+
+    public int engine() {
+        int e = sp.getInt("engine", ENGINE_AUTO);
+        return (e < ENGINE_AUTO || e > ENGINE_JAVA) ? ENGINE_AUTO : e;
+    }
+
+    public void setEngine(int e) {
+        bump(sp.edit().putInt("engine", e));
+    }
+
     public String sub() {
         return sp.getString("sub", "");
     }

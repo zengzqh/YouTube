@@ -1,17 +1,15 @@
 package com.lite.tube;
 
+import java.net.Inet4Address;
+import java.net.InetAddress;
 import java.net.URLDecoder;
 import java.util.HashMap;
 import java.util.Map;
 
 /**
- * 解析 vless:// 分享链接。
- *
- * 轻量内核（纯 Java，无原生二进制）只实现两种传输 + 两种安全层：
- *   传输：tcp（含 headerType=http 伪装）/ ws
- *   安全层：none / tls
- * REALITY、gRPC、XHTTP、HTTPUpgrade、h2 等需要 Xray 内核的特性会被 {@link #unsupported} 明确拒绝，
- * 而不是让用户面对一个“连不上也说不清”的状态。
+ * 解析 vless:// 分享链接。两种内核共用：
+ *  - {@link XrayConfig} 用它生成 Xray 配置（全协议：tcp/ws/grpc/xhttp/httpupgrade/h2，tls/reality）；
+ *  - {@link JavaEngine}（极轻内核）只用它支持的子集（tcp/ws + tls/none）。
  */
 public final class VlessParser {
 
@@ -20,9 +18,7 @@ public final class VlessParser {
         public String uuid = "";
         public String host = "";
         public int port = 443;
-        /** tcp / ws */
         public String transport = "tcp";
-        /** none / tls */
         public String security = "none";
         public String sni = "";
         public String wsHost = "";
@@ -44,17 +40,14 @@ public final class VlessParser {
             return "tcp".equals(transport) && "http".equals(q("headerType", "none"));
         }
 
-        /** TLS/SNI 用的主机名。 */
         public String serverName() {
             return sni.isEmpty() ? host : sni;
         }
 
-        /** WS 握手与 Host 头用的主机名。 */
         public String wsHostHdr() {
             return wsHost.isEmpty() ? serverName() : wsHost;
         }
 
-        /** VLESS 的 16 字节 UUID。 */
         public byte[] uuidBytes() {
             String s = uuid.replace("-", "").trim();
             if (s.length() != 32) throw new IllegalArgumentException("uuid 长度不对");
@@ -134,23 +127,34 @@ public final class VlessParser {
         return n.host + ":" + n.port;
     }
 
-    /** 返回不支持的原因；null 表示轻量内核能跑这个节点。 */
+    /** 先在 App 里解析好服务器 IP，避免 Go 内核在 Android 上读不到 /etc/resolv.conf。 */
+    public static String resolve(String host) {
+        try {
+            InetAddress[] all = InetAddress.getAllByName(host);
+            for (InetAddress a : all) {
+                if (a instanceof Inet4Address) return a.getHostAddress();
+            }
+            return all[0].getHostAddress();
+        } catch (Exception e) {
+            return host;
+        }
+    }
+
+    /** 极轻内核（纯 Java）能不能跑这个节点；返回 null 表示能。 */
     public static String unsupported(Node n) {
         if (n == null) return "链接无法解析";
-        if ("tls".equals(n.security) || "none".equals(n.security)) {
-            if ("tcp".equals(n.transport) || "ws".equals(n.transport)) {
-                try {
-                    n.uuidBytes();
-                } catch (Exception e) {
-                    return "UUID 格式不对：" + n.uuid;
-                }
-                return null;
-            }
-            return "传输方式 " + n.transport + " 需要 Xray 内核，轻量版只支持 tcp / ws";
+        if (!"tls".equals(n.security) && !"none".equals(n.security)) {
+            if ("reality".equals(n.security)) return "REALITY 节点需要 Xray 内核（设置里把内核切成 Xray）";
+            return "安全层 " + n.security + " 需要 Xray 内核（设置里把内核切成 Xray）";
         }
-        if ("reality".equals(n.security)) {
-            return "REALITY 节点需要 Xray 内核（要做 TLS 指纹伪装），轻量版请换用 TLS 节点";
+        if (!"tcp".equals(n.transport) && !"ws".equals(n.transport)) {
+            return "传输方式 " + n.transport + " 需要 Xray 内核（设置里把内核切成 Xray）";
         }
-        return "安全层 " + n.security + " 需要 Xray 内核，轻量版只支持 tls / none";
+        try {
+            n.uuidBytes();
+        } catch (Exception e) {
+            return "UUID 格式不对：" + n.uuid;
+        }
+        return null;
     }
 }

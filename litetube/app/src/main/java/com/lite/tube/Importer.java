@@ -7,7 +7,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.InetSocketAddress;
-import java.net.Proxy;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
@@ -75,9 +74,9 @@ public final class Importer {
     }
 
     private static String fetch(String url) throws Exception {
-        Proxy px = VlessProxy.isRunning()
-                ? new Proxy(Proxy.Type.HTTP, new InetSocketAddress("127.0.0.1", VlessProxy.PORT))
-                : Proxy.NO_PROXY;
+        java.net.Proxy px = Proxy.isRunning()
+                ? new java.net.Proxy(java.net.Proxy.Type.HTTP, new InetSocketAddress("127.0.0.1", Tunnel.PORT))
+                : java.net.Proxy.NO_PROXY;
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection(px);
         c.setConnectTimeout(12000);
         c.setReadTimeout(12000);

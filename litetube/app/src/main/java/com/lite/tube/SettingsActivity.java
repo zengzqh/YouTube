@@ -40,6 +40,10 @@ public class SettingsActivity extends Activity {
         });
     }
 
+    private static String engineName(int e) {
+        return e == Prefs.ENGINE_XRAY ? "Xray" : e == Prefs.ENGINE_JAVA ? "极轻（纯 Java）" : "自动";
+    }
+
     private void add(LinearLayout col, View v) {
         col.addView(v, Ui.row(this));
     }
@@ -58,12 +62,17 @@ public class SettingsActivity extends Activity {
         List<String> nodes = prefs.nodes();
         int sel = prefs.selected();
         String cur = nodes.isEmpty() ? "无" : VlessParser.label(nodes.get(sel));
+        String eng = Proxy.isRunning() ? Proxy.engine() : "未运行";
         add(col, Ui.text(this, "代理：" + (prefs.proxyOn() ? "开" : "关") + "    当前节点：" + cur
-                + "    内核：" + (VlessProxy.isRunning() ? "运行中" : "未运行") + "（纯 Java）", 15, 0xFFAAAAAA));
-        if (!nodes.isEmpty()) {
+                + "    内核：" + eng, 15, 0xFFAAAAAA));
+        if (!Proxy.note().isEmpty()) {
+            add(col, Ui.text(this, "⚠ " + Proxy.note(), 13, 0xFFFFB74D));
+        }
+        if (!nodes.isEmpty() && !(Proxy.isRunning() && "Xray".equals(Proxy.engine()))
+                && (prefs.engine() == Prefs.ENGINE_JAVA || !XrayEngine.available(this))) {
             String why = VlessParser.unsupported(VlessParser.parse(nodes.get(sel)));
             if (why != null) {
-                add(col, Ui.text(this, "⚠ 当前节点轻量内核不支持：" + why, 14, 0xFFFFB74D));
+                add(col, Ui.text(this, "⚠ 当前节点纯 Java 内核不支持：" + why + "\n切到 Xray 内核即可。", 14, 0xFFFFB74D));
             }
         }
         if (!report.isEmpty()) {
@@ -102,6 +111,20 @@ public class SettingsActivity extends Activity {
                 + "系统代理：只用 WebView 代理（老 WebView 可能无效）。\n"
                 + "请求拦截：不依赖 WebView 代理，逐条请求自己转发（略慢，最稳）。", 13, 0xFF888888));
 
+        add(col, Ui.btn(this, "内核：" + engineName(prefs.engine()) + "（点击切换）",
+                new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        prefs.setEngine((prefs.engine() + 1) % 3);
+                        report = "";
+                        build();
+                    }
+                }));
+        add(col, Ui.text(this, "自动：优先用 Xray（全协议），起不来时自动回退纯 Java。\n"
+                + "Xray：Xray-core 原生内核，支持 REALITY / gRPC / XHTTP，稳定但 APK 约 13 MB。\n"
+                + "极轻：纯 Java 内核（省内存），只支持 tcp/ws + tls/none。\n"
+                + "切换内核会在返回播放页后重新连接。", 13, 0xFF888888));
+
         add(col, Ui.btn(this, "🔍 自检（结果显示在上方）", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -109,7 +132,7 @@ public class SettingsActivity extends Activity {
                 new Thread(new Runnable() {
                     @Override
                     public void run() {
-                        final String r = environment() + "\n" + VlessProxy.selfTest();
+                        final String r = environment() + "\n" + Proxy.selfTest();
                         runOnUiThread(new Runnable() {
                             @Override
                             public void run() {
@@ -153,7 +176,7 @@ public class SettingsActivity extends Activity {
         add(col, Ui.btn(this, "⏱ 测试当前代理延迟", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                if (!VlessProxy.isRunning()) {
+                if (!Proxy.isRunning()) {
                     toast("代理未运行（返回播放后会自动启动）");
                     return;
                 }
@@ -161,7 +184,7 @@ public class SettingsActivity extends Activity {
                 new Thread(new Runnable() {
                     @Override
                     public void run() {
-                        int ms = VlessProxy.latency();
+                        int ms = Tunnel.latency();
                         toast(ms < 0 ? "代理不通 / 超时" : "延迟 " + ms + " ms");
                     }
                 }).start();
@@ -248,7 +271,8 @@ public class SettingsActivity extends Activity {
         boolean intercept = mode == 2 || (mode == 0 && !WebProxy.supported());
         return "WebView 代理能力：" + WebProxy.describe()
                 + "\n实际方式：" + (intercept ? "请求拦截（不依赖 WebView 代理）" : "系统/WebView 代理")
-                + "\n已接连接：" + VlessProxy.connections() + " 个";
+                + (Proxy.connections() >= 0 ? "\n已接连接：" + Proxy.connections() + " 个"
+                : "\n已接连接：Xray 内核不统计");
     }
 
     @Override

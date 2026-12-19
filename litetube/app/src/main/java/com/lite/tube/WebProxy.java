@@ -17,7 +17,7 @@ import java.util.Map;
 import java.util.concurrent.Executor;
 
 /**
- * 让 WebView 走本地 VLESS 内核（VlessProxy）的 HTTP 代理。
+ * 让 WebView 走本地 VLESS 内核（XrayEngine / JavaEngine）的 HTTP 代理。
  *
  * 三条路，从强到弱：
  *  1. 官方 ProxyController（WebView ≥ 78 / AndroidX webkit）—— 最稳；
@@ -47,7 +47,7 @@ public final class WebProxy {
         for (int i = 0; i < 2; i++) {
             if (on) {
                 System.setProperty(keys[i], HOST);
-                System.setProperty(ports[i], String.valueOf(VlessProxy.PORT));
+                System.setProperty(ports[i], String.valueOf(Tunnel.PORT));
             } else {
                 System.clearProperty(keys[i]);
                 System.clearProperty(ports[i]);
@@ -69,7 +69,7 @@ public final class WebProxy {
                 ProxyController pc = ProxyController.getInstance();
                 if (on) {
                     pc.setProxyOverride(new ProxyConfig.Builder()
-                            .addProxyRule(HOST + ":" + VlessProxy.PORT).build(), ex, done);
+                            .addProxyRule(HOST + ":" + Tunnel.PORT).build(), ex, done);
                 } else {
                     pc.clearProxyOverride(ex, done);
                 }
@@ -90,7 +90,7 @@ public final class WebProxy {
             h.postDelayed(new Runnable() {
                 @Override
                 public void run() {
-                    if (!VlessProxy.isRunning() && !VlessProxy.wanted()) return;
+                    if (!Proxy.isRunning() && !Proxy.wanted()) return;
                     try {
                         legacy(app, true);
                     } catch (Throwable ignored) {
@@ -124,7 +124,7 @@ public final class WebProxy {
         rf.setAccessible(true);
         Map<?, ?> receivers = (Map<?, ?>) rf.get(apk);
         Intent i = new Intent("android.intent.action.PROXY_CHANGE");
-        if (on) i.putExtra("proxy", ProxyInfo.buildDirectProxy(HOST, VlessProxy.PORT));
+        if (on) i.putExtra("proxy", ProxyInfo.buildDirectProxy(HOST, Tunnel.PORT));
         boolean sent = false;
         synchronized (receivers) {
             for (Object inner : receivers.values()) {
