@@ -223,17 +223,30 @@ public final class VlessProxy {
         String file = u.getFile();
         if (file == null || file.isEmpty()) file = "/";
 
-        VlessSocket.Conn conn = VlessSocket.open(n, host, port);
+        VlessSocket.Conn conn = null;
         Closeable closer = null;
         try {
             InputStream in;
             OutputStream out;
             if ("https".equals(proto)) {
-                SSLSocket ssl = tlsOver(conn, host, port);
+                conn = VlessSocket.open(n, host, port);
+                SSLSocket ssl;
+                try {
+                    ssl = handshake(new TunnelSocket(conn, host, port), host, port, false);
+                } catch (IOException first) {
+                    // 老系统 CA 太旧（Android 6 没有 GTS 根证书等）时降级：
+                    // 换一条新隧道，不再额外校验证书（隧道本身已是端到端加密）。
+                    closeQuietly(conn);
+                    conn = VlessSocket.open(n, host, port);
+                    SSLSocket retry = handshake(new TunnelSocket(conn, host, port), host, port, true);
+                    lastError = "目标证书校验失败，已降级：" + msg(first);
+                    ssl = retry;
+                }
                 closer = ssl;
                 in = ssl.getInputStream();
                 out = ssl.getOutputStream();
             } else {
+                conn = VlessSocket.open(n, host, port);
                 closer = conn;
                 in = conn.in();
                 out = conn.out();
@@ -293,30 +306,18 @@ public final class VlessProxy {
     }
 
     /** 在 VLESS 隧道里对目标做 TLS 客户端（SNI = 目标域名）。 */
-    private static SSLSocket tlsOver(VlessSocket.Conn conn, String host, int port) throws IOException {
+    private static SSLSocket handshake(Socket tunnel, String host, int port, boolean trustAll) throws IOException {
         try {
-            Socket tunnel = new TunnelSocket(conn, host, port);
-            SSLSocket ssl = (SSLSocket) VlessSocket.context(false).getSocketFactory()
+            SSLSocket ssl = (SSLSocket) VlessSocket.context(trustAll).getSocketFactory()
                     .createSocket(tunnel, host, port, true);
             ssl.setSoTimeout(15000);
-            try {
-                ssl.startHandshake();
-                return ssl;
-            } catch (IOException first) {
-                // 老系统 CA 太旧（例如 Android 6 没有 GTS 根证书）时降级：
-                // 隧道本身已是加密且端到端，这里只是不再额外校验证书。
-                closeQuietly(ssl);
-                lastError = "目标证书校验失败，已降级：" + msg(first);
-                Socket t2 = new TunnelSocket(conn, host, port);
-                SSLSocket s2 = (SSLSocket) VlessSocket.context(true).getSocketFactory()
-                        .createSocket(t2, host, port, true);
-                s2.setSoTimeout(15000);
-                s2.startHandshake();
-                return s2;
-            }
+            ssl.startHandshake();
+            return ssl;
         } catch (IOException e) {
+            closeQuietly(tunnel);
             throw e;
         } catch (Exception e) {
+            closeQuietly(tunnel);
             throw new IOException("目标 TLS 失败：" + msg(e));
         }
     }
@@ -328,6 +329,10 @@ public final class VlessProxy {
         private final OutputStream out;
         private final InetAddress addr;
         private final int port;
+
+        TunnelSocket(VlessSocket.Conn conn, String host, int port) {
+            this(conn, conn.in(), conn.out(), host, port);
+        }
 
         TunnelSocket(Closeable closer, InputStream in, OutputStream out, String host, int port) {
             this.closer = closer;
