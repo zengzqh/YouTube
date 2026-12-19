@@ -236,7 +236,7 @@ final class Upstream {
             try {
                 Cipher c = Cipher.getInstance(alg);
                 c.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(key, alg.startsWith("AES") ? "AES" : "ChaCha20"),
-                        new GCMParameterSpec(128, nonce));
+                        paramSpec(alg, nonce));
 
                 byte[] r = c.doFinal(data);
                 incNonce(nonce);
@@ -304,7 +304,7 @@ final class Upstream {
             try {
                 Cipher c = Cipher.getInstance(alg);
                 c.init(Cipher.DECRYPT_MODE, new SecretKeySpec(key, alg.startsWith("AES") ? "AES" : "ChaCha20"),
-                        new GCMParameterSpec(128, nonce));
+                        paramSpec(alg, nonce));
                 byte[] r = c.doFinal(ct);
                 incNonce(nonce);
                 return r;
@@ -753,6 +753,12 @@ final class Upstream {
         } catch (Exception e) {
             throw new RuntimeException(e);
         }
+    }
+
+    /** AES-GCM 用 GCMParameterSpec；ChaCha20-Poly1305 要求 IvParameterSpec。 */
+    static javax.crypto.spec.AlgorithmParameterSpec paramSpec(String alg, byte[] nonce) {
+        return alg.startsWith("AES") ? new GCMParameterSpec(128, nonce)
+                : new javax.crypto.spec.IvParameterSpec(nonce);
     }
 
     /** nonce 小端自增（与 go-shadowsocks2 increment 一致）。 */

@@ -133,7 +133,7 @@ final class LocalHttpProxy {
                 String[] hp = splitHostPort(target);
                 u = Upstream.connect(node, hp[0], Integer.parseInt(hp[1]), 8000);
                 live.add(u.sock);
-                co.write("HTTP/1.1200 Connection Established\r\n\r\n".getBytes("UTF-8"));
+                co.write("HTTP/1.1 200 Connection Established\r\n\r\n".getBytes("UTF-8"));
                 co.flush();
             } else {
                 if (!target.startsWith("http://") && !target.startsWith("https://")) {

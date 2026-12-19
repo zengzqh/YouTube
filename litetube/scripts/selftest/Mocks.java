@@ -142,7 +142,7 @@ final class Mocks {
                                         // 丢弃请求头
                                     }
                                     byte[] body = "OK-origin".getBytes("UTF-8");
-                                    String resp = "HTTP/1.1200 OK\r\nContent-Length: " + body.length
+                                    String resp = "HTTP/1.1 200 OK\r\nContent-Length: " + body.length
                                             + "\r\nConnection: close\r\n\r\n";
                                     OutputStream o = s.getOutputStream();
                                     o.write(resp.getBytes("UTF-8"));
@@ -257,7 +257,7 @@ final class Mocks {
             port = ((pb[0] & 0xff) << 8) | (pb[1] & 0xff);
             Socket t = new Socket();
             t.connect(new InetSocketAddress(host, port), 5000);
-            out.write(new byte[]{5, 0, 0, 1, 0, 0, 0, 0, 0});
+            out.write(new byte[]{5, 0, 0, 1, 0, 0, 0, 0, 0, 0}); // 4头 + 4bind-ip + 2bind-port
             out.flush();
             pipe(s, t);
         }
@@ -319,7 +319,7 @@ final class Mocks {
             }
             Socket t = new Socket();
             t.connect(new InetSocketAddress(host, port), 5000);
-            out.write("HTTP/1.1200 Connection Established\r\n\r\n".getBytes("UTF-8"));
+            out.write("HTTP/1.1 200 Connection Established\r\n\r\n".getBytes("UTF-8"));
             out.flush();
             pipe(s, t);
         }
@@ -467,7 +467,7 @@ final class Mocks {
                 try {
                     Cipher c = Cipher.getInstance(alg);
                     c.init(Cipher.DECRYPT_MODE, new SecretKeySpec(key, keyAlg(alg)),
-                            new GCMParameterSpec(128, nonce));
+                            paramSpec(alg, nonce));
                     byte[] r = c.doFinal(ct);
                     Upstream.incNonce(nonce);
                     return r;
@@ -508,7 +508,7 @@ final class Mocks {
                 try {
                     Cipher c = Cipher.getInstance(alg);
                     c.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(key, keyAlg(alg)),
-                            new GCMParameterSpec(128, nonce));
+                            paramSpec(alg, nonce));
                     byte[] r = c.doFinal(data);
                     Upstream.incNonce(nonce);
                     return r;
@@ -520,6 +520,12 @@ final class Mocks {
 
         static String keyAlg(String alg) {
             return alg.startsWith("AES") ? "AES" : "ChaCha20";
+        }
+
+        /** AES-GCM 用 GCMParameterSpec，ChaCha20-Poly1305 用 IvParameterSpec。 */
+        static javax.crypto.spec.AlgorithmParameterSpec paramSpec(String alg, byte[] nonce) {
+            return alg.startsWith("AES") ? new GCMParameterSpec(128, nonce)
+                    : new javax.crypto.spec.IvParameterSpec(nonce);
         }
 
         int port() {
@@ -628,7 +634,7 @@ final class Mocks {
                     if (line.startsWith("GET ") && line.contains("HTTP/1.1")) upgrade = true;
                 }
                 if (!upgrade) throw new IOException("expect ws upgrade");
-                out.write("HTTP/1.1101 Switching Protocols\r\nUpgrade: websocket\r\n"
+                out.write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n"
                         .getBytes("UTF-8"));
                 out.write("Connection: Upgrade\r\n\r\n".getBytes("UTF-8"));
                 out.flush();
