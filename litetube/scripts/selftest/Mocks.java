@@ -523,7 +523,7 @@ final class Mocks {
         }
 
         /** AES-GCM 用 GCMParameterSpec，ChaCha20-Poly1305 用 IvParameterSpec。 */
-        static javax.crypto.spec.AlgorithmParameterSpec paramSpec(String alg, byte[] nonce) {
+        static java.security.spec.AlgorithmParameterSpec paramSpec(String alg, byte[] nonce) {
             return alg.startsWith("AES") ? new GCMParameterSpec(128, nonce)
                     : new javax.crypto.spec.IvParameterSpec(nonce);
         }
