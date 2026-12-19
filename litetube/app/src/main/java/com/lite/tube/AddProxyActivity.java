@@ -79,11 +79,11 @@ public class AddProxyActivity extends Activity {
         form.setOrientation(LinearLayout.VERTICAL);
         form.addView(Ui.text(this, "添加代理 (VLESS)", 26, 0xFFFF4E45), Ui.row(this));
         form.addView(Ui.text(this,
-                "1. 手机连同一 Wi-Fi，扫描二维码\n2. 在网页里粘贴 vless:// 链接或订阅地址\n3. 点“发送到电视”，这里会自动导入",
+                "1. 手机连同一 Wi-Fi，扫描二维码\n2. 在网页里粘贴 vless:// / ss:// / socks5:// 链接或订阅地址\n3. 点“发送到电视”，这里会自动导入",
                 16, Color.WHITE), Ui.row(this));
 
         input = new EditText(this);
-        input.setHint("也可在此直接粘贴 vless:// 或订阅地址");
+        input.setHint("也可在此直接粘贴 vless:// / ss:// / socks5:// 或订阅地址");
         input.setHintTextColor(0xFF777777);
         input.setTextColor(Color.WHITE);
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);

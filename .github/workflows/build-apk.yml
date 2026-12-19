@@ -5,10 +5,6 @@ on:
     branches: [main, master, arena/428fb246-youtube]
     tags: ['v*']
   workflow_dispatch:
-    inputs:
-      xray_version:
-        description: 'Xray-core 版本（latest 或 v25.1.1 这样的 tag）'
-        default: 'latest'
 
 jobs:
   build:
@@ -21,7 +17,6 @@ jobs:
       run:
         working-directory: litetube
     env:
-      XRAY_VERSION: ${{ github.event.inputs.xray_version || 'latest' }}
       KS_PASS: ${{ secrets.KS_PASS || 'litetube123' }}
       KS_ALIAS: ${{ secrets.KS_ALIAS || 'lt' }}
     steps:
@@ -38,8 +33,13 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: 下载 Xray-core
-        run: bash scripts/fetch-xray.sh
+      # 轻量版核心是纯 Java：先 javac 编译并跑端到端自测（解析 / socks5 / http /
+      # shadowsocks AEAD / vless tcp|ws×plain|tls），失败即阻断构建。
+      - name: 纯Java代理自测
+        run: |
+          bash scripts/proxy-selftest.sh > selftest.log 2>&1 \
+            || { tail -60 selftest.log | sed 's/^/::error::/'; exit 1; }
+          tail -20 selftest.log
 
       # 签名：优先用仓库 Secrets（KS_BASE64 / KS_PASS / KS_ALIAS），
       # 没有则自动生成并缓存一个，这样后续构建尽量保持同一签名，可以覆盖安装。
@@ -64,25 +64,10 @@ jobs:
           echo "KS_FILE=$HOME/ks/release.jks" >> "$GITHUB_ENV"
 
       - name: 构建 手机版 + TV 版
-        run: gradle assemblePhoneRelease assembleTvRelease --no-daemon --stacktrace
-
-      # zopfli 极限重压缩（只换压缩不动功能）+ zipalign + 同密钥重签，保持可覆盖安装
-      - name: 安装瘦身工具（zopfli + build-tools）
         run: |
-          { python3 -m pip install --quiet --break-system-packages zopfli \
-            || python3 -m pip install --quiet zopfli; } > tools.log 2>&1 \
-            || { tail -20 tools.log | sed 's/^/::error::/'; exit 1; }
-          # setup-android 只装 cmdline-tools + platform-tools，这里补 build-tools（zipalign/apksigner）
-          { sdkmanager "build-tools;34.0.0" < /dev/null; } > tools.log 2>&1 \
-            || { tail -20 tools.log | sed 's/^/::error::/'; exit 1; }
-          echo "zopfli=$(python3 -c 'import zopfli; print(zopfli.__version__)')"
-          ls "${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/nonexist}}"/build-tools/
-
-      - name: zopfli 重压缩 + 重签名
-        run: |
-          python3 scripts/repack-apk.py app/build/outputs/apk > repack.log 2>&1 \
-            || { tail -40 repack.log | sed 's/^/::error::/'; exit 1; }
-          tail -8 repack.log
+          gradle assemblePhoneRelease assembleTvRelease --no-daemon --stacktrace > build.log 2>&1 \
+            || { tail -60 build.log | sed 's/^/::error::/'; exit 1; }
+          tail -5 build.log
 
       - name: 整理产物
         run: |
@@ -101,6 +86,8 @@ jobs:
         if: github.ref_type == 'branch'
         run: |
           cd "$GITHUB_WORKSPACE"
+          # 清掉旧的（xray 内核）APK，只保留本次轻量版产物
+          rm -rf apks
           mkdir -p apks
           cp litetube/out/*.apk apks/
           git config user.name "github-actions[bot]"

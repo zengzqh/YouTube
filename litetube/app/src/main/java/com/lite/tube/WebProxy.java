@@ -15,7 +15,7 @@ import java.util.Map;
 import java.util.concurrent.Executor;
 
 /**
- * 让 WebView 走本地 Xray 的 HTTP 代理。
+ * 让 WebView 走本地代理（127.0.0.1:10809，ProxyEngine）。
  * - 新版 WebView：官方 ProxyController
  * - 老版 WebView（Android 6 自带）：系统属性 + 向 Chromium 的 ProxyChangeListener 发广播
  */
@@ -32,7 +32,7 @@ public final class WebProxy {
         for (int i = 0; i < 2; i++) {
             if (on) {
                 System.setProperty(keys[i], HOST);
-                System.setProperty(ports[i], String.valueOf(XrayManager.PORT));
+                System.setProperty(ports[i], String.valueOf(ProxyEngine.PORT));
             } else {
                 System.clearProperty(keys[i]);
                 System.clearProperty(ports[i]);
@@ -54,7 +54,7 @@ public final class WebProxy {
                 ProxyController pc = ProxyController.getInstance();
                 if (on) {
                     pc.setProxyOverride(new ProxyConfig.Builder()
-                            .addProxyRule(HOST + ":" + XrayManager.PORT).build(), ex, done);
+                            .addProxyRule(HOST + ":" + ProxyEngine.PORT).build(), ex, done);
                 } else {
                     pc.clearProxyOverride(ex, done);
                 }
@@ -84,7 +84,7 @@ public final class WebProxy {
                     Method m = c.getDeclaredMethod("onReceive", Context.class, Intent.class);
                     m.setAccessible(true);
                     Intent i = new Intent("android.intent.action.PROXY_CHANGE");
-                    if (on) i.putExtra("proxy", ProxyInfo.buildDirectProxy(HOST, XrayManager.PORT));
+                    if (on) i.putExtra("proxy", ProxyInfo.buildDirectProxy(HOST, ProxyEngine.PORT));
                     m.invoke(rec, app, i);
                 }
             }

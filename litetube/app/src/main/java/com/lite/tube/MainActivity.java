@@ -223,8 +223,8 @@ public class MainActivity extends Activity {
         HttpURLConnection c = null;
         try {
             URL url = new URL(r.getUrl().toString());
-            Proxy px = XrayManager.isRunning()
-                    ? new Proxy(Proxy.Type.HTTP, new InetSocketAddress("127.0.0.1", XrayManager.PORT))
+            Proxy px = ProxyEngine.isRunning()
+                    ? new Proxy(Proxy.Type.HTTP, new InetSocketAddress("127.0.0.1", ProxyEngine.PORT))
                     : Proxy.NO_PROXY;
             c = (HttpURLConnection) url.openConnection(px);
             c.setInstanceFollowRedirects(false);
@@ -269,7 +269,7 @@ public class MainActivity extends Activity {
         return prefs.tvMode() ? "https://www.youtube.com/tv" : "https://m.youtube.com/";
     }
 
-    /** 启动 / 重启：Xray → 应用代理 → 加载 YouTube。 */
+    /** 启动 / 重启：本地代理 → 应用代理 → 加载 YouTube。 */
     private void startFlow() {
         appliedRev = prefs.rev();
         final boolean want = prefs.proxyOn();
@@ -290,7 +290,7 @@ public class MainActivity extends Activity {
         new Thread(new Runnable() {
             @Override
             public void run() {
-                final boolean ok = want ? XrayManager.start(app, nodes.get(sel)) : stopAndTrue(app);
+                final boolean ok = want ? ProxyEngine.start(app, nodes.get(sel)) : stopAndTrue(app);
                 runOnUiThread(new Runnable() {
                     @Override
                     public void run() {
@@ -302,7 +302,8 @@ public class MainActivity extends Activity {
                                     @Override
                                     public void run() {
                                         if (ok) loadHome();
-                                        else say("代理启动失败\n请按菜单键 / 长按返回键打开设置，更换节点");
+                                        else say("代理启动失败" + (ProxyEngine.error().isEmpty() ? "" : "\n" + ProxyEngine.error())
+                                                + "\n请按菜单键 / 长按返回键打开设置，更换节点");
                                     }
                                 });
                             }
@@ -314,7 +315,7 @@ public class MainActivity extends Activity {
     }
 
     private boolean stopAndTrue(Context c) {
-        XrayManager.stop(c);
+        ProxyEngine.stop(c);
         return true;
     }
 
@@ -416,7 +417,7 @@ public class MainActivity extends Activity {
         }
         if (fin) {
             Janitor.run(this, 16);
-            XrayManager.stop(getApplicationContext());
+            ProxyEngine.stop(getApplicationContext());
             super.onDestroy();
             android.os.Process.killProcess(android.os.Process.myPid());
             return;

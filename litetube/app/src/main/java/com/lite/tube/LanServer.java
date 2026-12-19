@@ -141,7 +141,7 @@ public final class LanServer {
         if (!note.isEmpty()) sb.append("<p>").append(note).append("</p>");
         if (form) {
             sb.append("<form method=post action='/add?k=").append(token).append("'>")
-                    .append("<p>粘贴 <b>vless://</b> 链接（可多行），或订阅地址 https://…</p>")
+                    .append("<p>粘贴 <b>vless:// / ss:// / socks5://</b> 链接（可多行），或订阅地址 https://…</p>")
                     .append("<textarea name=t rows=8 style='width:100%;box-sizing:border-box;")
                     .append("background:#222;color:#fff;border:1px solid #444;border-radius:8px;padding:8px'></textarea>")
                     .append("<p><button style='width:100%;padding:14px;font-size:18px;border:0;border-radius:8px;")

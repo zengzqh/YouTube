@@ -12,7 +12,7 @@ import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
 
-/** 导入 vless:// 链接，或订阅地址（返回内容为 base64 / 明文的 vless 列表）。需在子线程调用。 */
+/** 导入代理链接（vless://、ss://、socks5://、http://）或订阅地址（返回内容为 base64 / 明文的节点列表）。需在子线程调用。 */
 public final class Importer {
     private Importer() {
     }
@@ -25,6 +25,11 @@ public final class Importer {
             line = line.trim();
             if (line.isEmpty()) continue;
             if (line.startsWith("http://") || line.startsWith("https://")) {
+                // 无路径的 host:port 视为代理节点，否则当订阅地址抓取
+                if (ProxyNode.parse(line) != null) {
+                    links.add(line);
+                    continue;
+                }
                 try {
                     links.addAll(extract(fetch(line)));
                     sub = line;
@@ -35,7 +40,7 @@ public final class Importer {
                 links.addAll(extract(line));
             }
         }
-        if (links.isEmpty()) return err != null ? err : "未识别到 vless 节点";
+        if (links.isEmpty()) return err != null ? err : "未识别到代理节点";
         int added = p.addNodes(links);
         if (sub != null) p.setSub(sub);
         return "导入成功：新增 " + added + " 个，共识别 " + links.size() + " 个节点";
@@ -50,14 +55,21 @@ public final class Importer {
         return r;
     }
 
+    private static final String[] SCHEMES = {"vless://", "ss://", "socks5h://", "socks5://", "socks://", "http://"};
+
     private static List<String> pick(String text) {
         List<String> r = new ArrayList<>();
         for (String l : text.split("[\\r\\n]+")) {
-            int i = l.indexOf("vless://");
-            if (i >= 0) {
-                String s = l.substring(i).trim();
-                if (VlessParser.parse(s) != null) r.add(s);
+            l = l.trim();
+            if (l.isEmpty() || l.startsWith("#")) continue;
+            int best = -1;
+            for (String s : SCHEMES) {
+                int i = l.indexOf(s);
+                if (i >= 0 && (best < 0 || i < best)) best = i;
             }
+            if (best < 0) continue;
+            String s = l.substring(best).trim();
+            if (ProxyNode.parse(s) != null) r.add(s);
         }
         return r;
     }
@@ -75,8 +87,8 @@ public final class Importer {
     }
 
     private static String fetch(String url) throws Exception {
-        Proxy px = XrayManager.isRunning()
-                ? new Proxy(Proxy.Type.HTTP, new InetSocketAddress("127.0.0.1", XrayManager.PORT))
+        Proxy px = ProxyEngine.isRunning()
+                ? new Proxy(Proxy.Type.HTTP, new InetSocketAddress("127.0.0.1", ProxyEngine.PORT))
                 : Proxy.NO_PROXY;
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection(px);
         c.setConnectTimeout(12000);

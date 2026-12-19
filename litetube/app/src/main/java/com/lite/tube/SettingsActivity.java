@@ -55,9 +55,9 @@ public class SettingsActivity extends Activity {
         add(col, Ui.text(this, "LiteTube 设置", 26, 0xFFFF4E45));
         List<String> nodes = prefs.nodes();
         int sel = prefs.selected();
-        String cur = nodes.isEmpty() ? "无" : VlessParser.label(nodes.get(sel));
+        String cur = nodes.isEmpty() ? "无" : ProxyNode.label(nodes.get(sel));
         add(col, Ui.text(this, "代理：" + (prefs.proxyOn() ? "开" : "关") + "    当前节点：" + cur
-                + "    内核：" + (XrayManager.isRunning() ? "运行中" : "未运行"), 15, 0xFFAAAAAA));
+                + "    状态：" + (ProxyEngine.isRunning() ? "运行中" : "未运行"), 15, 0xFFAAAAAA));
 
         TextView first = Ui.btn(this, "▶ 返回播放", new View.OnClickListener() {
             @Override
@@ -107,7 +107,7 @@ public class SettingsActivity extends Activity {
         add(col, Ui.btn(this, "⏱ 测试当前代理延迟", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                if (!XrayManager.isRunning()) {
+                if (!ProxyEngine.isRunning()) {
                     toast("代理未运行（返回播放后会自动启动）");
                     return;
                 }
@@ -115,7 +115,7 @@ public class SettingsActivity extends Activity {
                 new Thread(new Runnable() {
                     @Override
                     public void run() {
-                        int ms = XrayManager.latency();
+                        int ms = ProxyEngine.latency();
                         toast(ms < 0 ? "代理不通 / 超时" : "延迟 " + ms + " ms");
                     }
                 }).start();
@@ -166,7 +166,7 @@ public class SettingsActivity extends Activity {
             final int idx = i;
             LinearLayout r = new LinearLayout(this);
             r.setOrientation(LinearLayout.HORIZONTAL);
-            TextView s = Ui.btn(this, (i == sel ? "● " : "○ ") + VlessParser.label(nodes.get(i)),
+            TextView s = Ui.btn(this, (i == sel ? "● " : "○ ") + ProxyNode.label(nodes.get(i)),
                     new View.OnClickListener() {
                         @Override
                         public void onClick(View v) {
