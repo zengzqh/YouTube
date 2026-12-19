@@ -26,6 +26,7 @@ UUID_STR = "b831381d-6324-4d53-ad4f-8cf9d8b1e2b3"
 UUID_BIN = bytes.fromhex(UUID_STR.replace("-", ""))
 
 ECHO_PORT = 18081
+HTTP_PORT = 18082
 TLS_PORT = 18443
 WS_PORT = 18444
 PLAIN_PORT = 18445
@@ -269,6 +270,42 @@ def echo_server(port):
     return ls
 
 
+def http_worker(conn):
+    try:
+        buf = b""
+        while b"\r\n\r\n" not in buf:
+            d = conn.recv(4096)
+            if not d:
+                return
+            buf += d
+        body = b"hello-vless"
+        conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n"
+                     b"Content-Length: " + str(len(body)).encode() + b"\r\n"
+                     b"Connection: close\r\n\r\n" + body)
+    except Exception:
+        pass
+    finally:
+        conn.close()
+
+
+def http_server(port):
+    ls = socket.socket()
+    ls.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    ls.bind(("127.0.0.1", port))
+    ls.listen(32)
+
+    def loop():
+        while True:
+            try:
+                c, _ = ls.accept()
+            except OSError:
+                return
+            threading.Thread(target=http_worker, args=(c,), daemon=True).start()
+
+    threading.Thread(target=loop, daemon=True).start()
+    return ls
+
+
 def make_cert(tmp):
     cert, key = os.path.join(tmp, "c.pem"), os.path.join(tmp, "k.pem")
     subprocess.run(
@@ -293,6 +330,7 @@ def main():
     ctx.load_cert_chain(cert, key)
 
     servers = [echo_server(ECHO_PORT),
+               http_server(HTTP_PORT),
                serve(TLS_PORT, "tls", ctx),
                serve(WS_PORT, "wstls", ctx),
                serve(PLAIN_PORT, "plain")]
@@ -319,7 +357,7 @@ def main():
     time.sleep(0.3)
     print("运行端到端用例 …")
     rc = subprocess.run(["java", "-cp", out, "com.lite.tube.SelfTest",
-                         str(ECHO_PORT)] + links).returncode
+                         str(ECHO_PORT), str(HTTP_PORT)] + links).returncode
     for s in servers:
         try:
             s.close()

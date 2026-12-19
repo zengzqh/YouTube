@@ -16,6 +16,8 @@ import java.util.List;
 /** 设置页：节点选择、添加代理、开关、界面模式等。所有控件都可用遥控器聚焦。 */
 public class SettingsActivity extends Activity {
     private Prefs prefs;
+    /** 自检结果（重建界面也保留）。 */
+    private String report = "";
 
     @Override
     protected void onCreate(Bundle b) {
@@ -64,6 +66,11 @@ public class SettingsActivity extends Activity {
                 add(col, Ui.text(this, "⚠ 当前节点轻量内核不支持：" + why, 14, 0xFFFFB74D));
             }
         }
+        if (!report.isEmpty()) {
+            TextView rv = Ui.text(this, report, 13, 0xFF8AB4F8);
+            rv.setTextIsSelectable(true);
+            add(col, rv);
+        }
 
         TextView first = Ui.btn(this, "▶ 返回播放", new View.OnClickListener() {
             @Override
@@ -81,6 +88,39 @@ public class SettingsActivity extends Activity {
                         build();
                     }
                 }));
+
+        add(col, Ui.btn(this, "代理方式：" + Prefs.MODE_NAMES[prefs.proxyMode()] + "（点击切换）",
+                new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        prefs.setProxyMode(prefs.proxyMode() + 1);
+                        report = "";
+                        build();
+                    }
+                }));
+        add(col, Ui.text(this, "自动：WebView 支持官方代理就用它，否则改为请求拦截。\n"
+                + "系统代理：只用 WebView 代理（老 WebView 可能无效）。\n"
+                + "请求拦截：不依赖 WebView 代理，逐条请求自己转发（略慢，最稳）。", 13, 0xFF888888));
+
+        add(col, Ui.btn(this, "🔍 自检（结果显示在上方）", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                toast("自检中…");
+                new Thread(new Runnable() {
+                    @Override
+                    public void run() {
+                        final String r = environment() + "\n" + VlessProxy.selfTest();
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                report = r;
+                                build();
+                            }
+                        });
+                    }
+                }).start();
+            }
+        }));
 
         add(col, Ui.btn(this, "＋ 添加代理（二维码 / 订阅链接）", new View.OnClickListener() {
             @Override
@@ -200,6 +240,15 @@ public class SettingsActivity extends Activity {
 
         setContentView(sv);
         first.requestFocus();
+    }
+
+    /** 汇总 WebView 侧的环境信息，配合内核自检一起显示。 */
+    private String environment() {
+        int mode = prefs.proxyMode();
+        boolean intercept = mode == 2 || (mode == 0 && !WebProxy.supported());
+        return "WebView 代理能力：" + WebProxy.describe()
+                + "\n实际方式：" + (intercept ? "请求拦截（不依赖 WebView 代理）" : "系统/WebView 代理")
+                + "\n已接连接：" + VlessProxy.connections() + " 个";
     }
 
     @Override

@@ -10,6 +10,12 @@ import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.net.URL;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -35,6 +41,13 @@ public final class VlessProxy {
 
     /** 正在转发中的连接（客户端 socket + VLESS 连接），stop() 时一并关掉。 */
     private static final Set<Closeable> ACTIVE = Collections.synchronizedSet(new HashSet<Closeable>());
+
+    /** 用户是否想要代理开着（重试逻辑据此判断，不受 stop() 影响）。 */
+    private static volatile boolean wanted;
+    /** 已接受的连接数：WebView 代理是否真的生效，看这个数就知道。 */
+    private static volatile long accepted;
+    /** 最近一次失败原因，给设置页的自检用。 */
+    private static volatile String lastError = "";
 
     private VlessProxy() {
     }
@@ -68,6 +81,9 @@ public final class VlessProxy {
             }
             server = ss;
             node = n;
+            wanted = true;
+            accepted = 0;
+            lastError = "";
             pool = Executors.newCachedThreadPool(new ThreadFactory() {
                 @Override
                 public Thread newThread(Runnable r) {
@@ -92,6 +108,7 @@ public final class VlessProxy {
     }
 
     public static synchronized void stop() {
+        wanted = false;
         ServerSocket ss = server;
         server = null;
         node = null;
@@ -110,6 +127,23 @@ public final class VlessProxy {
 
     public static synchronized boolean isRunning() {
         return server != null && !server.isClosed() && node != null;
+    }
+
+    public static boolean wanted() {
+        return wanted;
+    }
+
+    /** WebView 到底有没有把请求交给本地代理（拦截模式下也是走这里）。 */
+    public static long connections() {
+        return accepted;
+    }
+
+    public static String lastError() {
+        return lastError;
+    }
+
+    public static synchronized VlessParser.Node node() {
+        return node;
     }
 
     /** 通过代理访问 gstatic generate_204，返回毫秒；失败 -1。可在子线程调用。 */
@@ -135,6 +169,156 @@ public final class VlessProxy {
         } finally {
             if (c != null) c.close();
         }
+    }
+
+    // ------------------------------------------- 请求拦截模式：一次性 HTTP 取数
+
+    /**
+     * 通过本地代理发一次请求，返回原始响应。
+     * 老 WebView 上 WebView 自己不走代理时，MainActivity 用 shouldInterceptRequest 调这个兜底。
+     */
+    public static Relay get(String method, String url, Map<String, String> reqHeaders) throws IOException {
+        URL u = new URL(url);
+        String proto = u.getProtocol();
+        String host = u.getHost();
+        int port = u.getPort() > 0 ? u.getPort() : ("https".equals(proto) ? 443 : 80);
+        boolean defaultPort = (port == 443 && "https".equals(proto)) || (port == 80 && "http".equals(proto));
+        String hostHdr = defaultPort ? host : host + ":" + port;
+        if (host.indexOf(':') >= 0 && !host.startsWith("[")) hostHdr = "[" + host + "]" + (defaultPort ? "" : ":" + port);
+        String file = u.getFile();
+        if (file == null || file.isEmpty()) file = "/";
+
+        Socket s = new Socket();
+        boolean ok = false;
+        try {
+            s.connect(new InetSocketAddress("127.0.0.1", PORT), 8000);
+            s.setTcpNoDelay(true);
+            s.setSoTimeout(20000);
+
+            StringBuilder sb = new StringBuilder(512);
+            sb.append(method).append(' ').append(proto).append("://").append(hostHdr).append(file)
+                    .append(" HTTP/1.1\r\nHost: ").append(hostHdr).append("\r\n");
+            if (reqHeaders != null) {
+                for (Map.Entry<String, String> e : reqHeaders.entrySet()) {
+                    String k = e.getKey();
+                    if (k == null || e.getValue() == null) continue;
+                    String lk = k.toLowerCase(Locale.US);
+                    if ("host".equals(lk) || "connection".equals(lk) || "proxy-connection".equals(lk)
+                            || "keep-alive".equals(lk) || "upgrade".equals(lk)) continue;
+                    sb.append(k).append(": ").append(e.getValue()).append("\r\n");
+                }
+            }
+            sb.append("Connection: close\r\n\r\n");
+            OutputStream out = s.getOutputStream();
+            out.write(sb.toString().getBytes("ISO-8859-1"));
+            out.flush();
+
+            InputStream in = new BufferedInputStream(s.getInputStream(), 16384);
+            String head = readHead(in);
+            if (head == null) throw new IOException("本地代理无响应");
+            String[] lines = head.split("\r\n");
+            String[] st = lines[0].split(" ", 3);
+            if (st.length < 2) throw new IOException("响应异常：" + lines[0]);
+            int code;
+            try {
+                code = Integer.parseInt(st[1].trim());
+            } catch (NumberFormatException e) {
+                throw new IOException("响应异常：" + lines[0]);
+            }
+            Map<String, String> hdrs = new LinkedHashMap<String, String>();
+            List<String> cookies = new ArrayList<String>();
+            for (int i = 1; i < lines.length; i++) {
+                int c = lines[i].indexOf(':');
+                if (c <= 0) continue;
+                String k = lines[i].substring(0, c).trim();
+                String v = lines[i].substring(c + 1).trim();
+                if ("set-cookie".equalsIgnoreCase(k)) cookies.add(v);
+                else hdrs.put(k, v);
+            }
+            ok = true;
+            return new Relay(code, st.length > 2 ? st[2] : "", hdrs, cookies, in, s);
+        } finally {
+            if (!ok) closeQuietly(s);
+        }
+    }
+
+    /** 一次请求的原始响应；body 一直读到 EOF，close() 关掉整条连接。 */
+    public static final class Relay implements Closeable {
+        public final int status;
+        public final String reason;
+        public final Map<String, String> headers;
+        public final List<String> cookies;
+        public final InputStream body;
+        private final Socket socket;
+
+        Relay(int status, String reason, Map<String, String> headers, List<String> cookies,
+              InputStream body, Socket socket) {
+            this.status = status;
+            this.reason = reason;
+            this.headers = headers;
+            this.cookies = cookies;
+            this.body = body;
+            this.socket = socket;
+        }
+
+        @Override
+        public void close() {
+            closeQuietly(socket);
+        }
+    }
+
+    // ---------------------------------------------------------------- 自检
+
+    /** 逐段自检内核，返回可以直接显示在电视上的多行文本（需要子线程调用）。 */
+    public static String selfTest() {
+        StringBuilder sb = new StringBuilder();
+        VlessParser.Node n = node();
+        if (n == null) {
+            return "内核未启动（返回播放后会自动启动；或当前节点不被支持）\n最近错误：" + lastError;
+        }
+        sb.append("节点：").append(n.transport).append(" / ").append(n.security).append("  ")
+                .append(n.host).append(':').append(n.port).append('\n');
+
+        Socket probe = new Socket();
+        try {
+            probe.connect(new InetSocketAddress("127.0.0.1", PORT), 1000);
+            sb.append("本地代理 127.0.0.1:").append(PORT).append("：正常（已接连接 ").append(accepted).append(" 个）\n");
+        } catch (Exception e) {
+            sb.append("本地代理 127.0.0.1:").append(PORT).append("：失败——").append(msg(e)).append('\n');
+        } finally {
+            closeQuietly(probe);
+        }
+
+        long t0 = System.currentTimeMillis();
+        VlessSocket.Conn c = null;
+        try {
+            c = VlessSocket.open(n, "www.gstatic.com", 443);
+            long t1 = System.currentTimeMillis();
+            c.timeout(10000);
+            OutputStream out = c.out();
+            out.write(("GET /generate_204 HTTP/1.1\r\nHost: www.gstatic.com\r\n"
+                    + "User-Agent: LiteTube\r\nConnection: close\r\n\r\n").getBytes("ISO-8859-1"));
+            out.flush();
+            StringBuilder line = new StringBuilder();
+            InputStream in = c.in();
+            int ch;
+            while ((ch = in.read()) >= 0 && ch != '\n' && line.length() < 160) line.append((char) ch);
+            sb.append("VLESS 建链：成功（").append(t1 - t0).append(" ms）\n");
+            sb.append("出站请求：").append(line.toString().trim())
+                    .append("（往返 ").append(System.currentTimeMillis() - t0).append(" ms）\n");
+        } catch (Exception e) {
+            sb.append("VLESS 建链：失败——").append(msg(e)).append('\n');
+            sb.append("若提示 REALITY/gRPC，请换 TLS + WS（或 TLS + TCP）节点\n");
+        } finally {
+            if (c != null) c.close();
+        }
+        if (lastError != null && !lastError.isEmpty()) sb.append("最近错误：").append(lastError).append('\n');
+        return sb.toString();
+    }
+
+    private static String msg(Exception e) {
+        String m = e.getMessage();
+        return (m == null || m.isEmpty()) ? e.getClass().getSimpleName() : m;
     }
 
     // ------------------------------------------------------------ 代理主循环
@@ -175,6 +359,7 @@ public final class VlessProxy {
         }
         VlessSocket.Conn s = null;
         ACTIVE.add(c);
+        accepted++;
         try {
             if (n == null) {
                 closeQuietly(c);
@@ -242,6 +427,8 @@ public final class VlessProxy {
             c.setSoTimeout(0);
             relay(c, in, out, s);
         } catch (Throwable t) {
+            String m = t.getMessage();
+            lastError = (m == null || m.isEmpty()) ? t.getClass().getSimpleName() : m;
             closeQuietly(s);
             closeQuietly(c);
         } finally {

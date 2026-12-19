@@ -34,6 +34,7 @@ import java.net.InetSocketAddress;
 import java.net.Proxy;
 import java.net.URL;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -47,6 +48,8 @@ public class MainActivity extends Activity {
     private String adJs = "";
     private boolean docStart;
     private boolean errored;
+    /** 老 WebView 走不了系统代理时，改为在 shouldInterceptRequest 里自己转发。 */
+    private boolean intercept;
     private View customView;
     private WebChromeClient.CustomViewCallback customCb;
     private long downAt;
@@ -136,6 +139,14 @@ public class MainActivity extends Activity {
             public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl();
                 if (AdBlock.blocked(u)) return AdBlock.empty();
+                if (intercept && VlessProxy.isRunning()) {
+                    String m = r.getMethod();
+                    if ("GET".equals(m) || "HEAD".equals(m)) {
+                        WebResourceResponse x = relay(r);
+                        if (x != null) return x;
+                    }
+                    return null;
+                }
                 if (!docStart && r.isForMainFrame() && "GET".equals(r.getMethod()) && isYt(u)) {
                     WebResourceResponse x = injectDoc(r);
                     if (x != null) return x;
@@ -145,11 +156,13 @@ public class MainActivity extends Activity {
 
             @Override
             public void onPageStarted(WebView v, String url, android.graphics.Bitmap f) {
+                if (!intercept) WebProxy.nudge(MainActivity.this);
                 if (!docStart) v.evaluateJavascript(adJs, null);
             }
 
             @Override
             public void onPageFinished(WebView v, String url) {
+                if (!intercept) WebProxy.nudge(MainActivity.this);
                 if (!docStart) v.evaluateJavascript(adJs, null);
                 if (!errored) status.setVisibility(View.GONE);
                 v.requestFocus();
@@ -217,6 +230,40 @@ public class MainActivity extends Activity {
         return h != null && (h.equals("youtube.com") || h.endsWith(".youtube.com"));
     }
 
+    /**
+     * 请求拦截兜底：老 WebView 完全不走系统代理时，这里把请求自己送进 VLESS 隧道，
+     * 再把原始响应包成 WebResourceResponse 交回去。只处理 GET/HEAD（POST 没有 body 可拿）。
+     */
+    private WebResourceResponse relay(WebResourceRequest r) {
+        try {
+            VlessProxy.Relay res = VlessProxy.get(r.getMethod(), r.getUrl().toString(), r.getRequestHeaders());
+            for (String ck : res.cookies) CookieManager.getInstance().setCookie(r.getUrl().toString(), ck);
+
+            String ct = res.headers.get("Content-Type");
+            String mime = "text/plain";
+            String enc = null;
+            if (ct != null) {
+                String[] parts = ct.split(";");
+                mime = parts[0].trim();
+                for (int i = 1; i < parts.length; i++) {
+                    String p = parts[i].trim();
+                    if (p.toLowerCase().startsWith("charset=")) enc = p.substring(8).trim();
+                }
+            }
+            Map<String, String> hdrs = new HashMap<String, String>();
+            for (Map.Entry<String, String> e : res.headers.entrySet()) {
+                String lk = e.getKey().toLowerCase();
+                if ("content-type".equals(lk) || "set-cookie".equals(lk) || "content-length".equals(lk)
+                        || "transfer-encoding".equals(lk) || "connection".equals(lk)) continue;
+                hdrs.put(e.getKey(), e.getValue());
+            }
+            String reason = (res.reason == null || res.reason.isEmpty()) ? "OK" : res.reason;
+            return new WebResourceResponse(mime, enc, res.status, reason, hdrs, res.body);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
     /** 老 WebView 不支持“文档开始时注入脚本”：自己拉取页面 HTML，在 <head> 里塞入去广告脚本。 */
     private WebResourceResponse injectDoc(WebResourceRequest r) {
         HttpURLConnection c = null;
@@ -268,6 +315,14 @@ public class MainActivity extends Activity {
         return prefs.tvMode() ? "https://www.youtube.com/tv" : "https://m.youtube.com/";
     }
 
+    /** 自动模式：WebView 不支持官方 ProxyController（老 WebView）就改走请求拦截。 */
+    private boolean useIntercept() {
+        int mode = prefs.proxyMode();
+        if (mode == 2) return true;
+        if (mode == 1) return false;
+        return !WebProxy.supported();
+    }
+
     /** 启动 / 重启：纯 Java VLESS 内核 → 应用代理 → 加载 YouTube。 */
     private void startFlow() {
         appliedRev = prefs.rev();
@@ -285,6 +340,7 @@ public class MainActivity extends Activity {
             return;
         }
         say("正在连接代理…");
+        intercept = want && useIntercept();
         new Thread(new Runnable() {
             @Override
             public void run() {
@@ -294,7 +350,7 @@ public class MainActivity extends Activity {
                     @Override
                     public void run() {
                         if (isFinishing()) return;
-                        WebProxy.apply(MainActivity.this, want && err == null, web, new Runnable() {
+                        WebProxy.apply(MainActivity.this, want && err == null && !intercept, web, new Runnable() {
                             @Override
                             public void run() {
                                 runOnUiThread(new Runnable() {
@@ -302,7 +358,7 @@ public class MainActivity extends Activity {
                                     public void run() {
                                         if (err == null) loadHome();
                                         else say("代理启动失败：" + err
-                                                + "\n请按菜单键 / 长按返回键打开设置，更换节点");
+                                                + "\n请按菜单键 / 长按返回键打开设置 → 自检 / 更换节点");
                                     }
                                 });
                             }

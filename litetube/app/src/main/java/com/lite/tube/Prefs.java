@@ -98,6 +98,18 @@ public final class Prefs {
         bump(sp.edit().putInt("ua", i % UAS.length));
     }
 
+    /** 代理方式：0 自动，1 只用系统/WebView 代理，2 强制请求拦截（老 WebView 兜底）。 */
+    public static final String[] MODE_NAMES = {"自动", "系统代理", "请求拦截"};
+
+    public int proxyMode() {
+        int m = sp.getInt("pmode", 0);
+        return (m < 0 || m >= MODE_NAMES.length) ? 0 : m;
+    }
+
+    public void setProxyMode(int m) {
+        bump(sp.edit().putInt("pmode", m % MODE_NAMES.length));
+    }
+
     public String sub() {
         return sp.getString("sub", "");
     }
