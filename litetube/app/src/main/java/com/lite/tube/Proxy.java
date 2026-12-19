@@ -104,12 +104,12 @@ public final class Proxy {
         if (!note.isEmpty()) sb.append("备注：").append(note).append('\n');
 
         if (!Tunnel.portOpen()) {
-            sb.append("本地代理 127.0.0.1:").append(PORT).append("：没在监听\n");
+            sb.append("本地代理 127.0.0.1:").append(Tunnel.PORT).append("：没在监听\n");
             String err = JavaEngine.lastError();
             if (err != null && !err.isEmpty()) sb.append("最近错误：").append(err).append('\n');
             return sb.toString();
         }
-        sb.append("本地代理 127.0.0.1:").append(PORT).append("：正常");
+        sb.append("本地代理 127.0.0.1:").append(Tunnel.PORT).append("：正常");
         long conns = connections();
         if (conns >= 0) sb.append("（已接连接 ").append(conns).append(" 个）");
         sb.append('\n');
