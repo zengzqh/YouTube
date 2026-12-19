@@ -23,12 +23,11 @@ public final class SelfTest {
         } catch (Throwable t) {
             t.printStackTrace(System.out);
             System.out.println("SELFTEST CRASHED");
+            printFailed();
             System.exit(1);
         }
         if (failed > 0) {
-            StringBuilder sb = new StringBuilder();
-            for (String f : failedNames) sb.append(" | ").append(f);
-            System.out.println("SELFTEST FAILED(" + failed + "):" + sb);
+            printFailed();
             System.exit(1);
         }
         System.out.println("SELFTEST OK");
@@ -83,10 +82,16 @@ public final class SelfTest {
                     + "?security=tls&allowInsecure=1&sni=localhost&type=ws&path=/ws#t"), echo);
 
             // 绝对 URI GET（走 socks5 上游 → HTTP 源站）
-            px = new LocalHttpProxy(ProxyNode.parse("socks5://127.0.0.1:" + s5.port() + "#t"), 0);
-            px.start();
-            String resp = httpGet(px.port(), "http://127.0.0.1:" + origin.port() + "/path");
-            check(resp.contains("OK-origin"), "absolute-uri-get", "resp=" + resp.replace('\n', ' '));
+            try {
+                px = new LocalHttpProxy(ProxyNode.parse("socks5://127.0.0.1:" + s5.port() + "#t"), 0);
+                px.start();
+                String resp = httpGet(px.port(), "http://127.0.0.1:" + origin.port() + "/path");
+                check(resp.contains("OK-origin"), "absolute-uri-get", "resp=" + resp.replace('\n', ' '));
+            } catch (Throwable t) {
+                check(false, "absolute-uri-get", String.valueOf(t));
+            } finally {
+                if (px != null) px.stop();
+            }
         } finally {
             if (px != null) px.stop();
             if (vWs != null) vWs.stop();
@@ -159,6 +164,7 @@ public final class SelfTest {
             if (node == null) throw new IOException("节点解析失败");
             String bad = node.unsupported();
             if (bad != null) throw new IOException("被判为不支持: " + bad);
+            System.out.println("E2E " + name + " node=" + node.kind + " " + node.host + ":" + node.port);
             px = new LocalHttpProxy(node, 0);
             px.start();
             String payload = "ping-" + name;
@@ -218,6 +224,12 @@ public final class SelfTest {
         } finally {
             Mocks.close(s);
         }
+    }
+
+    private static void printFailed() {
+        StringBuilder sb = new StringBuilder();
+        for (String f : failedNames) sb.append(" | ").append(f);
+        System.out.println("SELFTEST FAILED(" + failed + "):" + sb);
     }
 
     private static void check(boolean ok, String name, String detail) {

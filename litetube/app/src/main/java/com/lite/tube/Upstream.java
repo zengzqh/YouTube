@@ -61,7 +61,8 @@ final class Upstream {
                 s.close();
             } catch (IOException ignored) {
             }
-            throw e;
+            throw new IOException("上游 " + n.kind + " " + n.host + ":" + n.port
+                    + " → " + host + ":" + port + " 失败: " + e, e);
         } catch (RuntimeException e) {
             try {
                 s.close();

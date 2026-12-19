@@ -186,6 +186,7 @@ final class LocalHttpProxy {
             });
             copy(fui, co);
         } catch (Throwable t) {
+            System.err.println("[proxy] 节点=" + node.kind + " " + node.host + ":" + node.port);
             t.printStackTrace(System.err);
             try {
                 // 尚未给客户端回过结果时给出502
