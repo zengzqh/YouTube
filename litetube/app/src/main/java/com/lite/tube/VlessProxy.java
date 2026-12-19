@@ -289,7 +289,8 @@ public final class VlessProxy {
 
         @Override
         public int read(byte[] b, int off, int len) throws IOException {
-            if (done || len == 0) return done ? -1 : 0;
+            if (done) return -1;
+            if (len == 0) return 0;
             if (left == 0) {
                 long size = size();
                 if (size < 0) {
@@ -297,7 +298,10 @@ public final class VlessProxy {
                     return -1;
                 }
                 if (size == 0) {
-                    skipTrailers();
+                    while (true) {
+                        String trailer = line();
+                        if (trailer == null || trailer.isEmpty()) break;
+                    }
                     done = true;
                     return -1;
                 }
@@ -316,30 +320,29 @@ public final class VlessProxy {
             return n;
         }
 
+        /** 读一个分块长度；遇到结尾返回 -1。 */
         private long size() throws IOException {
-            StringBuilder sb = new StringBuilder();
-            int c;
-            while ((c = in.read()) >= 0 && c != '\n') sb.append((char) c);
-            String s = sb.toString().trim();
+            String s = line();
+            if (s == null) return -1;
             int semi = s.indexOf(';');
             if (semi >= 0) s = s.substring(0, semi);
+            s = s.trim();
             if (s.isEmpty()) return -1;
             try {
-                return Long.parseLong(s.trim(), 16);
+                return Long.parseLong(s, 16);
             } catch (NumberFormatException e) {
                 return -1;
             }
         }
 
-        private void skipTrailers() throws IOException {
-            int state = 0;
-            while (state < 4) {
-                int c = in.read();
-                if (c < 0) return;
-                if (c == '\r' && (state == 0 || state == 2)) state++;
-                else if (c == '\n' && (state == 1 || state == 3)) state++;
-                else state = c == '\r' ? 1 : 0;
-            }
+        /** 读一行（去掉行尾 CRLF）；流已结束返回 null。 */
+        private String line() throws IOException {
+            StringBuilder sb = new StringBuilder();
+            int c;
+            while ((c = in.read()) >= 0 && c != '\n') sb.append((char) c);
+            if (c < 0 && sb.length() == 0) return null;
+            String s = sb.toString();
+            return s.endsWith("\r") ? s.substring(0, s.length() - 1) : s;
         }
     }
 
