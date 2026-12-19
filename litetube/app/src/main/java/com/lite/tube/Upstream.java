@@ -343,7 +343,7 @@ final class Upstream {
         hb.write(1); // cmd = TCP
         hb.write((port >> 8) & 0xff);
         hb.write(port & 0xff);
-        writeAddr(hb, host, port);
+        writeAddrBody(hb, host); // vless: port 在前，地址体不再带 port
         byte[] header = hb.toByteArray();
 
         if (type.equals("ws")) {
@@ -774,8 +774,8 @@ final class Upstream {
         return b;
     }
 
-    /** ATYP + 地址 + 端口（IPv4/域名/IPv6）。 */
-    private static void writeAddr(ByteArrayOutputStream o, String host, int port) throws IOException {
+    /** ATYP + 地址（IPv4/域名/IPv6）。 */
+    private static void writeAddrBody(ByteArrayOutputStream o, String host) throws IOException {
         byte[] ip = ipv4(host);
         if (ip != null) {
             o.write(1);
@@ -791,6 +791,11 @@ final class Upstream {
         } else {
             writeDomain(o, host);
         }
+    }
+
+    /** ATYP + 地址 + 端口（Shadowsocks 请求头用）。 */
+    private static void writeAddr(ByteArrayOutputStream o, String host, int port) throws IOException {
+        writeAddrBody(o, host);
         o.write((port >> 8) & 0xff);
         o.write(port & 0xff);
     }

@@ -95,6 +95,7 @@ final class Mocks {
                         bg(new Runnable() {
                             public void run() {
                                 try {
+                                    System.out.println("[mock-echo] accepted");
                                     copy(s.getInputStream(), s.getOutputStream());
                                 } catch (IOException ignored) {
                                 } finally {
@@ -191,6 +192,7 @@ final class Mocks {
                         bg(new Runnable() {
                             public void run() {
                                 try {
+                                    System.out.println("[mock-conn] accepted");
                                     serve(s);
                                 } catch (IOException e) {
                                     e.printStackTrace(System.out);
@@ -288,6 +290,7 @@ final class Mocks {
                         bg(new Runnable() {
                             public void run() {
                                 try {
+                                    System.out.println("[mock-conn] accepted");
                                     serve(s);
                                 } catch (IOException e) {
                                     e.printStackTrace(System.out);
@@ -353,6 +356,7 @@ final class Mocks {
                         bg(new Runnable() {
                             public void run() {
                                 try {
+                                    System.out.println("[mock-conn] accepted");
                                     serve(s);
                                 } catch (IOException e) {
                                     e.printStackTrace(System.out);
@@ -568,6 +572,7 @@ final class Mocks {
                         bg(new Runnable() {
                             public void run() {
                                 try {
+                                    System.out.println("[mock-conn] accepted");
                                     serve(s);
                                 } catch (IOException e) {
                                     e.printStackTrace(System.out);

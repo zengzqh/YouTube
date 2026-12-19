@@ -17,16 +17,73 @@ public final class SelfTest {
     static final java.util.List<String> failedNames = new java.util.ArrayList<String>();
     private static final String UUID = "12345678-1234-1234-1234-123456789abc";
 
+    private static java.io.ByteArrayOutputStream diagBuf = new java.io.ByteArrayOutputStream();
+
+    /** 把日志里与失败相关的行合成一行输出（绕过注解条数限制）。 */
+    private static void dumpDiag() {
+        try {
+            String all = new String(diagBuf.toByteArray(), "UTF-8");
+            StringBuilder sb = new StringBuilder();
+            for (String line : all.split("\\r?\\n")) {
+                if (line.matches(".*(FAIL |Exception|Error|错误|at com\\.lite|Caused by|\\[proxy\\]|\\[mock|SELFTEST|节点=|E2E .*node=).*")) {
+                    if (sb.length() > 0) sb.append(" ⏎ ");
+                    sb.append(line.trim());
+                }
+            }
+            String out = sb.toString();
+            if (out.length() > 60000) out = out.substring(out.length() - 60000);
+            System.out.println("DIAG " + out);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static String hex(byte[] b) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < b.length && i < 40; i++) sb.append(String.format("%02x", b[i]));
+        return sb.toString();
+    }
+
     public static void main(String[] args) throws Exception {
+        // 诊断回放：tee stdout/stderr
+        final java.io.PrintStream origOut = System.out;
+        final java.io.PrintStream origErr = System.err;
+        System.setOut(new java.io.PrintStream(new java.io.OutputStream() {
+            @Override
+            public void write(int b) throws java.io.IOException {
+                diagBuf.write(b);
+                origOut.write(b);
+            }
+
+            @Override
+            public void write(byte[] b, int off, int len) throws java.io.IOException {
+                diagBuf.write(b, off, len);
+                origOut.write(b, off, len);
+            }
+        }, true));
+        System.setErr(new java.io.PrintStream(new java.io.OutputStream() {
+            @Override
+            public void write(int b) throws java.io.IOException {
+                diagBuf.write(b);
+                origErr.write(b);
+            }
+
+            @Override
+            public void write(byte[] b, int off, int len) throws java.io.IOException {
+                diagBuf.write(b, off, len);
+                origErr.write(b, off, len);
+            }
+        }, true));
         try {
             runAll();
         } catch (Throwable t) {
             t.printStackTrace(System.out);
             System.out.println("SELFTEST CRASHED");
+            dumpDiag();
             printFailed();
             System.exit(1);
         }
         if (failed > 0) {
+            dumpDiag();
             printFailed();
             System.exit(1);
         }
@@ -63,10 +120,20 @@ public final class SelfTest {
                     + B64.encode("aes-256-gcm:pw256".getBytes("UTF-8"))
                     + "@127.0.0.1:" + ss256.port() + "#t"), echo);
 
-            sscc = new Mocks.Ss("chacha20-ietf-poly1305", "pwcc");
-            e2e("ss-chacha20", ProxyNode.parse("ss://"
-                    + B64.encode("chacha20-ietf-poly1305:pwcc".getBytes("UTF-8"))
-                    + "@127.0.0.1:" + sscc.port() + "#t"), echo);
+            boolean chachaOk;
+            try {
+                javax.crypto.Cipher.getInstance("ChaCha20-Poly1305");
+                chachaOk = true;
+            } catch (Exception e) {
+                chachaOk = false;
+                System.out.println("环境不支持 ChaCha20-Poly1305，跳过 chacha 用例: " + e);
+            }
+            if (chachaOk) {
+                sscc = new Mocks.Ss("chacha20-ietf-poly1305", "pwcc");
+                e2e("ss-chacha20", ProxyNode.parse("ss://"
+                        + B64.encode("chacha20-ietf-poly1305:pwcc".getBytes("UTF-8"))
+                        + "@127.0.0.1:" + sscc.port() + "#t"), echo);
+            }
 
             vPlain = new Mocks.Vless(false, false);
             e2e("vless-tcp-plain", ProxyNode.parse("vless://" + UUID
@@ -169,7 +236,8 @@ public final class SelfTest {
             px.start();
             String payload = "ping-" + name;
             String got = connectEcho(px.port(), echo.port(), payload);
-            check(payload.equals(got), name, "got=" + got);
+            check(payload.equals(got), name, payload.equals(got) ? "" : "want=" + payload + " gotHex="
+                    + hex(got.getBytes("UTF-8")));
         } catch (Throwable t) {
             check(false, name, String.valueOf(t));
         } finally {
