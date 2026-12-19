@@ -14,8 +14,8 @@ public final class B64 {
             int b1 = i + 1 < data.length ? data[i + 1] & 0xff : -1;
             int b2 = i + 2 < data.length ? data[i + 2] & 0xff : -1;
             sb.append(T.charAt(b0 >> 2));
-            sb.append(T.charAt(((b0 & 3) << 4) | (b1 >> 4)));
-            sb.append(b1 < 0 ? '=' : T.charAt(((b1 & 15) << 2) | (b2 >> 6)));
+            sb.append(T.charAt(((b0 & 3) << 4) | (b1 < 0 ? 0 : b1 >> 4)));
+            sb.append(b1 < 0 ? '=' : T.charAt(((b1 & 15) << 2) | (b2 < 0 ? 0 : b2 >> 6)));
             sb.append(b2 < 0 ? '=' : T.charAt(b2 & 63));
         }
         return sb.toString();
