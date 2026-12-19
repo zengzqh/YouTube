@@ -44,7 +44,7 @@ public final class SelfTest {
                     httpMsg = http("http://127.0.0.1:" + httpPort + "/hello");
                     String chunked = http("http://127.0.0.1:" + httpPort + "/chunked");
                     if (!"通".equals(chunked)) httpMsg = "chunked " + chunked;
-                    String tls = http("https://localhost:" + httpsPort + "/hello");
+                    String tls = http("https://127.0.0.1:" + httpsPort + "/hello");
                     if (!"通".equals(tls)) httpMsg = "https " + tls;
                 } catch (Exception e) {
                     httpMsg = "异常 " + e;
