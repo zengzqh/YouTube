@@ -1,0 +1,96 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main, master]
+    tags: ['v*']
+  workflow_dispatch:
+
+defaults:
+  run:
+    working-directory: litetube
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      KS_PASS: ${{ secrets.KS_PASS || 'litetube123' }}
+      KS_ALIAS: ${{ secrets.KS_ALIAS || 'lt' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      # 签名：优先用仓库 Secrets（KS_BASE64 / KS_PASS / KS_ALIAS），
+      # 没有则自动生成并缓存一个，这样后续构建尽量保持同一签名，可以覆盖安装。
+      - name: 恢复签名缓存
+        uses: actions/cache@v4
+        with:
+          path: ~/ks
+          key: litetube-keystore-v2
+
+      - name: 准备签名密钥
+        working-directory: .
+        env:
+          KS_B64: ${{ secrets.KS_BASE64 }}
+        run: |
+          mkdir -p ~/ks
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > ~/ks/release.jks
+          elif [ ! -f ~/ks/release.jks ]; then
+            keytool -genkeypair -keystore ~/ks/release.jks -alias "$KS_ALIAS" \
+              -keyalg RSA -keysize 2048 -validity 36500 \
+              -storepass "$KS_PASS" -keypass "$KS_PASS" -dname "CN=LiteTube"
+          fi
+          echo "KS_FILE=$HOME/ks/release.jks" >> "$GITHUB_ENV"
+
+      # 纯 Java 内核的端到端自测：mock VLESS 服务器（TLS / WS / 明文）+ CONNECT 回显
+      - name: 内核自测
+        run: python3 tools/selftest.py
+
+      - name: 构建 手机版 + TV 版
+        run: gradle assemblePhoneRelease assembleTvRelease --no-daemon --stacktrace
+
+      # 纯 Java 内核没有 .so，ABI 拆包内容一致，但保持 4 个安装包的名字，
+      # 方便按设备直接选；missing 的架构用同 flavor 的包补齐。
+      - name: 整理产物
+        working-directory: .
+        run: |
+          set -e
+          mkdir -p out
+          find litetube/app/build/outputs/apk -name '*-release.apk' -exec cp {} out/ \;
+          for flavor in phone tv; do
+            for abi in armeabi-v7a arm64-v8a; do
+              dst="out/app-$flavor-$abi-release.apk"
+              if [ ! -f "$dst" ]; then
+                src=$(ls out/app-$flavor-*release.apk 2>/dev/null | head -1 || true)
+                if [ -n "$src" ]; then cp "$src" "$dst"; fi
+              fi
+            done
+          done
+          find out -name '*.apk' \
+            ! -name 'app-phone-armeabi-v7a-release.apk' \
+            ! -name 'app-phone-arm64-v8a-release.apk' \
+            ! -name 'app-tv-armeabi-v7a-release.apk' \
+            ! -name 'app-tv-arm64-v8a-release.apk' -delete
+          ls -lh out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LiteTube-apks
+          path: out/*.apk
+
+      - name: 发布 Release（打 v* 标签时）
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: out/*.apk
