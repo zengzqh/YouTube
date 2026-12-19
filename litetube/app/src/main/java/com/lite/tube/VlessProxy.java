@@ -38,9 +38,26 @@ public final class VlessProxy {
         String why = VlessParser.unsupported(n);
         if (why != null) return why;
         try {
-            ServerSocket ss = new ServerSocket();
-            ss.setReuseAddress(true);
-            ss.bind(new InetSocketAddress("127.0.0.1", PORT), 64);
+            ServerSocket ss = null;
+            IOException last = null;
+            // 换节点时会 stop→start 立刻重绑同一端口，短暂处于 TIME_WAIT 时重试几次
+            for (int i = 0; i < 20 && ss == null; i++) {
+                try {
+                    ServerSocket candidate = new ServerSocket();
+                    candidate.setReuseAddress(true);
+                    candidate.bind(new InetSocketAddress("127.0.0.1", PORT), 64);
+                    ss = candidate;
+                } catch (IOException e) {
+                    last = e;
+                    try {
+                        Thread.sleep(100);
+                    } catch (InterruptedException ignored) {
+                    }
+                }
+            }
+            if (ss == null) {
+                return "本地端口 " + PORT + " 不可用：" + (last == null ? "未知原因" : last.getMessage());
+            }
             server = ss;
             node = n;
             pool = Executors.newCachedThreadPool(new ThreadFactory() {
@@ -60,9 +77,9 @@ public final class VlessProxy {
             t.setDaemon(true);
             t.start();
             return null;
-        } catch (IOException e) {
+        } catch (Throwable e) {
             stop();
-            return "本地端口 " + PORT + " 不可用：" + e.getMessage();
+            return "代理启动失败：" + e.getMessage();
         }
     }
 
