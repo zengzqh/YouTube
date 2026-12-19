@@ -87,7 +87,15 @@ final class Tunnel {
         String cur = url;
         String m = (method == null || method.isEmpty()) ? "GET" : method;
         for (int hop = 0; hop < 6; hop++) {
-            Relay r = once(m, new URL(cur), reqHeaders, cookies);
+            Relay r;
+            try {
+                r = once(m, new URL(cur), reqHeaders, cookies);
+            } catch (IOException e) {
+                // 老设备上隧道偶发建立失败（尤其是证书降级那一次），换条新隧道重试一次，
+                // 比把错误直接抛给 WebView（表现为白屏）划算。
+                sleep(150);
+                r = once(m, new URL(cur), reqHeaders, cookies);
+            }
             String loc = r.headers.get("Location");
             if (loc != null && r.status >= 300 && r.status < 400) {
                 int status = r.status;
@@ -203,7 +211,7 @@ final class Tunnel {
         try {
             SSLSocket ssl = (SSLSocket) VlessSocket.context(trustAll).getSocketFactory()
                     .createSocket(raw, host, port, true);
-            ssl.setSoTimeout(20000);
+            ssl.setSoTimeout(8000);
             ssl.startHandshake();
             return ssl;
         } catch (IOException e) {
@@ -368,6 +376,13 @@ final class Tunnel {
             if (b.size() > 65536) throw new IOException("响应头过长");
         }
         return b.toString("ISO-8859-1");
+    }
+
+    private static void sleep(long ms) {
+        try {
+            Thread.sleep(ms);
+        } catch (InterruptedException ignored) {
+        }
     }
 
     static String msg(Exception e) {
