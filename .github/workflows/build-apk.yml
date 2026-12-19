@@ -17,6 +17,10 @@ on:
         description: '只跑内核自测、跳过打包（调试用）'
         type: boolean
         default: false
+      probe_kernel:
+        description: '量一下原生内核的体积（调试用）'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -67,6 +71,20 @@ jobs:
               -storepass "$KS_PASS" -keypass "$KS_PASS" -dname "CN=LiteTube"
           fi
           echo "KS_FILE=$HOME/ks/release.jks" >> "$GITHUB_ENV"
+
+      - name: 体积探针
+        if: inputs.probe_kernel
+        run: |
+          set -x
+          mkdir -p /tmp/k
+          for a in Xray-android-arm64-v8a Xray-linux-arm32-v7a; do
+            curl -fsSL "https://github.com/XTLS/Xray-core/releases/latest/download/$a.zip" -o "/tmp/k/$a.zip" || continue
+            unzip -o -j -q "/tmp/k/$a.zip" xray -d "/tmp/k/$a" 2>/dev/null || unzip -o -q "/tmp/k/$a.zip" -d "/tmp/k/$a"
+            f=$(find "/tmp/k/$a" -name xray -type f | head -1)
+            raw=$(stat -c%s "$f"); gz=$(gzip -9 -c "$f" | wc -c)
+            echo "RESULT xray $a raw=$raw gz=$gz"
+          done
+          echo "RESULT done"
 
       # 纯 Java 内核的端到端自测：mock VLESS 服务器（TLS / WS / 明文）+ CONNECT 回显
       - name: 内核自测
