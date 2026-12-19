@@ -13,6 +13,10 @@ on:
         description: '把 4 个 APK 提交到当前分支的 apk/ 目录（默认不提交）'
         type: boolean
         default: false
+      skip_build:
+        description: '只跑内核自测、跳过打包（调试用）'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -75,9 +79,10 @@ jobs:
         run: |
           f="$RUNNER_TEMP/selftest.log"
           [ -f "$f" ] || exit 0
-          tail -n 40 "$f" | tr '\n' '|' | tail -c 3500 | sed 's/^/::error::/'
+          tail -n 80 "$f" | tr '\n' '|' | tail -c 6000 | sed 's/^/::error::/'
 
       - name: 构建 手机版 + TV 版
+        if: ${{ !inputs.skip_build }}
         run: |
           set -o pipefail
           gradle assemblePhoneRelease assembleTvRelease --no-daemon --stacktrace \
@@ -93,6 +98,7 @@ jobs:
       # 纯 Java 内核没有 .so，ABI 拆包内容一致，但保持 4 个安装包的名字，
       # 方便按设备直接选；missing 的架构用同 flavor 的包补齐。
       - name: 整理产物
+        if: ${{ !inputs.skip_build }}
         working-directory: .
         run: |
           set -e
@@ -116,6 +122,7 @@ jobs:
 
       # 只读地打印产物信息，方便在没有下载权限的环境里核对
       - name: 产物体检
+        if: ${{ !inputs.skip_build }}
         working-directory: .
         run: |
           { ls -lh out;
@@ -126,13 +133,14 @@ jobs:
           } 2>&1 | tr '\n' '|' | sed 's/^/::notice::/'
 
       - uses: actions/upload-artifact@v7
+        if: ${{ !inputs.skip_build }}
         with:
           name: LiteTube-apks
           path: out/*.apk
 
       # 可选：把产物提交回分支，方便没有 Release 下载权限的环境直接取文件
       - name: 提交 APK 到分支
-        if: inputs.commit_apks
+        if: inputs.commit_apks && !inputs.skip_build
         working-directory: .
         run: |
           set -e

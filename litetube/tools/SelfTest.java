@@ -32,17 +32,25 @@ public final class SelfTest {
                 continue;
             }
             try {
-                String got = echo(echoPort);
-                boolean httpOk = http(httpPort);
-                if ("hello-vless".equals(got) && httpOk) {
+                String got;
+                try {
+                    got = echo(echoPort);
+                } catch (Exception e) {
+                    got = "异常 " + e;
+                }
+                String httpMsg;
+                try {
+                    httpMsg = http(httpPort) ? "通" : "内容不符";
+                } catch (Exception e) {
+                    httpMsg = "异常 " + e;
+                }
+                if ("hello-vless".equals(got) && "通".equals(httpMsg)) {
                     System.out.println("[ OK ] " + title + "（CONNECT 隧道 + 请求拦截 都通）");
                 } else {
-                    System.out.println("[FAIL] " + title + " → 隧道回显：" + got + "，请求拦截：" + httpOk);
+                    System.out.println("[FAIL] " + title + " → 隧道回显：" + got + "，请求拦截：" + httpMsg);
+                    if (!"hello-vless".equals(got)) System.out.println("        最近错误：" + VlessProxy.lastError());
                     fail++;
                 }
-            } catch (Exception e) {
-                System.out.println("[FAIL] " + title + " → " + e);
-                fail++;
             } finally {
                 VlessProxy.stop();
             }
