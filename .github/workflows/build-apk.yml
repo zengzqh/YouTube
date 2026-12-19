@@ -82,9 +82,9 @@ jobs:
             unzip -o -j -q "/tmp/k/$a.zip" xray -d "/tmp/k/$a" 2>/dev/null || unzip -o -q "/tmp/k/$a.zip" -d "/tmp/k/$a"
             f=$(find "/tmp/k/$a" -name xray -type f | head -1)
             raw=$(stat -c%s "$f"); gz=$(gzip -9 -c "$f" | wc -c)
-            echo "RESULT xray $a raw=$raw gz=$gz"
+            echo "::notice::RESULT xray $a raw=$raw gz=$gz"
           done
-          echo "RESULT done"
+          echo "::notice::RESULT done"
 
       # 纯 Java 内核的端到端自测：mock VLESS 服务器（TLS / WS / 明文）+ CONNECT 回显
       - name: 内核自测
