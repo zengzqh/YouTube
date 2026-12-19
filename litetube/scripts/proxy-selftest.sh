@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
 # 纯 Java 代理核心自测：javac 编译核心类 + mock 服务，跑解析与端到端用例。
 # 依赖：JDK（工作流 setup-java 提供）。任一失败 → 非0退出码阻断构建。
-set -euo pipefail
+echo "== proxy-selftest start =="
+set -euxo pipefail
 cd "$(dirname "$0")/.."
 
 OUT="$(mktemp -d)"
 trap 'rm -rf "$OUT"' EXIT
 
+echo "== 生成测试证书 =="
 KS="$OUT/ks.jks"
 keytool -genkeypair -keystore "$KS" -storepass testpass -alias t \
-  -keyalg RSA -keysize2048 -validity 2 -dname "CN=localhost" -noprompt >/dev/null 2>&1
+  -keyalg RSA -keysize2048 -validity 2 -dname "CN=localhost" -noprompt
 export SELFTEST_KS="$KS"
 
 echo "== javac（纯 Java 代理核心 + 自测） =="

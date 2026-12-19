@@ -37,9 +37,14 @@ jobs:
       # shadowsocks AEAD / vless tcp|ws×plain|tls），失败即阻断构建。
       - name: 纯Java代理自测
         run: |
-          bash scripts/proxy-selftest.sh > selftest.log 2>&1 \
-            || { tail -60 selftest.log | sed 's/^/::error::/'; exit 1; }
-          tail -20 selftest.log
+          rc=0
+          bash scripts/proxy-selftest.sh > selftest.log 2>&1 || rc=$?
+          cat selftest.log
+          if [ "$rc" -ne 0 ]; then
+            echo "::error::纯Java代理自测失败 (rc=$rc)"
+            tail -80 selftest.log | sed 's/^/::error::/'
+            exit 1
+          fi
 
       # 签名：优先用仓库 Secrets（KS_BASE64 / KS_PASS / KS_ALIAS），
       # 没有则自动生成并缓存一个，这样后续构建尽量保持同一签名，可以覆盖安装。
