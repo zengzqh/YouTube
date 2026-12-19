@@ -397,17 +397,20 @@ final class Mocks {
             final Socket ft = t;
             bg(new Runnable() {
                 public void run() {
-                    copy(ft.getInputStream(), new OutputStream() {
-                        @Override
-                        public void write(int b) throws IOException {
-                            cw.write(new byte[]{(byte) b}, 0, 1);
-                        }
+                    try {
+                        copy(ft.getInputStream(), new OutputStream() {
+                            @Override
+                            public void write(int b) throws IOException {
+                                cw.write(new byte[]{(byte) b}, 0, 1);
+                            }
 
-                        @Override
-                        public void write(byte[] b, int off, int len) throws IOException {
-                            cw.write(b, off, len);
-                        }
-                    });
+                            @Override
+                            public void write(byte[] b, int off, int len) throws IOException {
+                                cw.write(b, off, len);
+                            }
+                        });
+                    } catch (IOException ignored) {
+                    }
                     close(ft);
                     close(s);
                 }
@@ -458,8 +461,6 @@ final class Mocks {
                     byte[] r = c.doFinal(ct);
                     Upstream.incNonce(nonce);
                     return r;
-                } catch (IOException e) {
-                    throw e;
                 } catch (Exception e) {
                     throw new IOException("mock ss open: " + e);
                 }
@@ -501,8 +502,6 @@ final class Mocks {
                     byte[] r = c.doFinal(data);
                     Upstream.incNonce(nonce);
                     return r;
-                } catch (IOException e) {
-                    throw e;
                 } catch (Exception e) {
                     throw new IOException("mock ss seal: " + e);
                 }
@@ -535,13 +534,19 @@ final class Mocks {
             if (tls) {
                 String path = System.getenv("SELFTEST_KS");
                 if (path == null) throw new IOException("SELFTEST_KS 未设置");
-                KeyStore kst = KeyStore.getInstance("PKCS12");
-                kst.load(new FileInputStream(path), "testpass".toCharArray());
-                KeyManagerFactory kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
-                kmf.init(kst, "testpass".toCharArray());
-                SSLContext ctx = SSLContext.getInstance("TLS");
-                ctx.init(kmf.getKeyManagers(), null, new SecureRandom());
-                ss = (SSLServerSocket) ctx.getServerSocketFactory().createServerSocket(0);
+                try {
+                    KeyStore kst = KeyStore.getInstance("PKCS12");
+                    kst.load(new FileInputStream(path), "testpass".toCharArray());
+                    KeyManagerFactory kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
+                    kmf.init(kst, "testpass".toCharArray());
+                    SSLContext ctx = SSLContext.getInstance("TLS");
+                    ctx.init(kmf.getKeyManagers(), null, new SecureRandom());
+                    ss = (SSLServerSocket) ctx.getServerSocketFactory().createServerSocket(0);
+                } catch (IOException e) {
+                    throw e;
+                } catch (Exception e) {
+                    throw new IOException("mock TLS 初始化失败: " + e);
+                }
             } else {
                 ss = new ServerSocket(0);
             }
