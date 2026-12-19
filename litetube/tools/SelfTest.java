@@ -69,9 +69,9 @@ public final class SelfTest {
 
     /** 请求拦截模式（老 WebView 兜底）：Tunnel.get 应该拿到目标页面的完整响应。 */
     private static String http(String url) throws Exception {
-        VlessTunnel.Relay res = null;
+        Tunnel.Relay res = null;
         try {
-            res = VlessTunnel.get("GET", url, null);
+            res = Tunnel.get("GET", url, null);
             System.out.println("        [debug] 响应状态 " + res.status + "，头 " + res.headers.keySet());
             int want = 64;
             String cl = res.headers.get("Content-Length");
@@ -96,7 +96,7 @@ public final class SelfTest {
     private static String echo(int echoPort) throws Exception {
         Socket s = new Socket();
         try {
-            s.connect(new InetSocketAddress("127.0.0.1", VlessTunnel.PORT), 3000);
+            s.connect(new InetSocketAddress("127.0.0.1", Tunnel.PORT), 3000);
             s.setSoTimeout(10000);
             OutputStream out = s.getOutputStream();
             InputStream in = s.getInputStream();
