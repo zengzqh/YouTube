@@ -64,7 +64,7 @@ jobs:
         run: |
           f="$RUNNER_TEMP/selftest.log"
           [ -f "$f" ] || exit 0
-          tail -n 20 "$f" | sed 's/^/::error::/'
+          tail -n 40 "$f" | tr '\n' '|' | tail -c 3500 | sed 's/^/::error::/'
 
       - name: 构建 手机版 + TV 版
         run: |
@@ -77,7 +77,7 @@ jobs:
         run: |
           f="$RUNNER_TEMP/build.log"
           [ -f "$f" ] || exit 0
-          grep -E "error: |错误|Execution failed|What went wrong|FAILURE" -A3 "$f" | tail -n 20 | sed 's/^/::error::/' || tail -n 20 "$f" | sed 's/^/::error::/'
+          grep -E "error: |错误|Execution failed|What went wrong|FAILURE" -A3 "$f" | tail -n 40 | tr '\n' '|' | tail -c 3500 | sed 's/^/::error::/' || tail -n 40 "$f" | tr '\n' '|' | tail -c 3500 | sed 's/^/::error::/'
 
       # 纯 Java 内核没有 .so，ABI 拆包内容一致，但保持 4 个安装包的名字，
       # 方便按设备直接选；missing 的架构用同 flavor 的包补齐。

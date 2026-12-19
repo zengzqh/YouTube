@@ -29,6 +29,7 @@ ECHO_PORT = 18081
 TLS_PORT = 18443
 WS_PORT = 18444
 PLAIN_PORT = 18445
+PLAIN_WS_PORT = 18446
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 APP = os.path.join(os.path.dirname(HERE), "app", "src", "main", "java")
@@ -310,10 +311,10 @@ def main():
         "vless://%s@127.0.0.1:%d?security=tls&sni=localhost&allowInsecure=1&type=ws&path=%%2Fws#tls-ws"
         % (UUID_STR, WS_PORT),
         "vless://%s@127.0.0.1:%d?security=none&type=tcp#plain-tcp" % (UUID_STR, PLAIN_PORT),
-        "vless://%s@127.0.0.1:%d?security=none&type=ws&path=%%2Fws#plain-ws" % (UUID_STR, WS_PORT + 1),
+        "vless://%s@127.0.0.1:%d?security=none&type=ws&path=%%2Fws#plain-ws" % (UUID_STR, PLAIN_WS_PORT),
     ]
     # 明文 WS 额外起一个服务
-    servers.append(serve(WS_PORT + 1, "ws"))
+    servers.append(serve(PLAIN_WS_PORT, "ws"))
 
     time.sleep(0.3)
     print("运行端到端用例 …")
