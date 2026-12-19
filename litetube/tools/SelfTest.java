@@ -40,14 +40,17 @@ public final class SelfTest {
                     got = "异常 " + e;
                 }
                 String httpMsg;
+                long t0 = System.currentTimeMillis();
                 try {
                     httpMsg = http("http://127.0.0.1:" + httpPort + "/hello");
                     String chunked = http("http://127.0.0.1:" + httpPort + "/chunked");
                     if (!"通".equals(chunked)) httpMsg = "chunked " + chunked;
                     String tls = http("https://127.0.0.1:" + httpsPort + "/hello");
                     if (!"通".equals(tls)) httpMsg = "https " + tls;
+                    System.out.println("        [debug] 拦截总耗时 " + (System.currentTimeMillis() - t0) + " ms");
                 } catch (Exception e) {
-                    httpMsg = "异常 " + e;
+                    httpMsg = "异常 " + e + "（拦截已耗时 " + (System.currentTimeMillis() - t0)
+                            + " ms，内核最近错误：" + JavaEngine.lastError() + "）";
                 }
                 if ("hello-vless".equals(got) && "通".equals(httpMsg)) {
                     System.out.println("[ OK ] " + title + "（CONNECT 隧道 + 请求拦截 都通）");
@@ -70,6 +73,7 @@ public final class SelfTest {
     /** 请求拦截模式（老 WebView 兜底）：Tunnel.get 应该拿到目标页面的完整响应。 */
     private static String http(String url) throws Exception {
         Tunnel.Relay res = null;
+        System.out.println("        [debug] 拦截 " + url);
         try {
             res = Tunnel.get("GET", url, null);
             System.out.println("        [debug] 响应状态 " + res.status + "，头 " + res.headers.keySet());

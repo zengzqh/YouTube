@@ -197,7 +197,7 @@ def ws_upgrade(conn):
     return rest
 
 
-def worker(conn, mode, ctx):
+def worker(conn, mode, ctx, port=0):
     try:
         if mode in ("tls", "wstls"):
             conn = ctx.wrap_socket(conn, server_side=True)
@@ -206,8 +206,9 @@ def worker(conn, mode, ctx):
             stream = WsStream(conn, pending)
         else:
             stream = RawStream(conn)
-        host, port = read_request(stream)
-        target = socket.create_connection((host, port), timeout=5)
+        host, tport = read_request(stream)
+        print("  [mock:%s:%d] → %s:%d" % (mode, port, host, tport), file=sys.stderr)
+        target = socket.create_connection((host, tport), timeout=5)
         target.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         stream.write(b"\x00\x00")  # VLESS 响应头：版本 + 附加长度
         up = RawStream(target)
@@ -233,7 +234,8 @@ def serve(port, mode, ctx=None):
                 c, _ = ls.accept()
             except OSError:
                 return
-            threading.Thread(target=worker, args=(c, mode, ctx), daemon=True).start()
+            print("  [mock:%s:%d] conn" % (mode, port), file=sys.stderr)
+            threading.Thread(target=worker, args=(c, mode, ctx, port), daemon=True).start()
 
     t = threading.Thread(target=loop, daemon=True)
     t.start()
