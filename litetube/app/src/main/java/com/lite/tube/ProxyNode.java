@@ -40,7 +40,7 @@ public final class ProxyNode {
             if (link.startsWith("ss://")) return parseSs(link);
             if (link.startsWith("socks5h://")) return parseSocks(link.substring(10), Kind.SOCKS5);
             if (link.startsWith("socks5://")) return parseSocks(link.substring(9), Kind.SOCKS5);
-            if (link.startsWith("socks://")) return parseSocks(link.substring(7), Kind.SOCKS5);
+            if (link.startsWith("socks://")) return parseSocks(link.substring(8), Kind.SOCKS5);
             if (link.startsWith("http://")) return parseHttp(link.substring(7));
             return null;
         } catch (Exception e) {

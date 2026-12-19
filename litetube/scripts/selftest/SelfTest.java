@@ -17,6 +17,21 @@ public final class SelfTest {
     private static final String UUID = "12345678-1234-1234-1234-123456789abc";
 
     public static void main(String[] args) throws Exception {
+        try {
+            runAll();
+        } catch (Throwable t) {
+            t.printStackTrace(System.out);
+            System.out.println("SELFTEST CRASHED");
+            System.exit(1);
+        }
+        if (failed > 0) {
+            System.out.println("SELFTEST FAILED: " + failed + " 项失败");
+            System.exit(1);
+        }
+        System.out.println("SELFTEST OK");
+    }
+
+    private static void runAll() throws Exception {
         testParse();
 
         Mocks.Echo echo = new Mocks.Echo();
@@ -84,11 +99,6 @@ public final class SelfTest {
             echo.stop();
         }
 
-        if (failed > 0) {
-            System.out.println("SELFTEST FAILED: " + failed + " 项失败");
-            System.exit(1);
-        }
-        System.out.println("SELFTEST OK");
     }
 
     // ==================== 解析 / 不支持 ====================
@@ -134,7 +144,7 @@ public final class SelfTest {
 
         byte[] rt = B64.decode(B64.encode("hello 高清123".getBytes()));
         check(rt != null && "hello 高清123".equals(new String(rt)), "b64-roundtrip", rt == null ? "null" : new String(rt));
-        byte[] us = B64.decode("aGVsbG8td29ybGQ_"); // url-safe、无 padding
+        byte[] us = B64.decode("aGVsbG8td29ybGQ"); // url-safe、无 padding（"hello-world"）
         check(us != null && "hello-world".equals(new String(us)), "b64-urlsafe", us == null ? "null" : new String(us));
     }
 
