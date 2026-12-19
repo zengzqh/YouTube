@@ -1,0 +1,26 @@
+name: Probe kernel size
+on:
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Xray-core android
+        run: |
+          set -x
+          for a in Xray-android-arm64-v8a Xray-linux-arm32-v7a; do
+            curl -fsSL "https://github.com/XTLS/Xray-core/releases/latest/download/$a.zip" -o "/tmp/$a.zip"
+            (cd /tmp && rm -rf "$a" && mkdir "$a" && unzip -q "$a.zip" -d "$a")
+            f=$(find "/tmp/$a" -name xray -type f | head -1)
+            ls -l "$f"
+            gzip -9 -c "$f" | wc -c | awk -v n="$a" '{printf "%s raw=%d gz=%d\n", n, 0, $1}'
+          done
+      - name: sing-box android
+        run: |
+          for t in arm64-v8a armv7; do
+            curl -fsSL "https://github.com/SagerNet/sing-box/releases/latest/download/sing-box-linux-${t}.tar.gz" -o /tmp/sb.tgz || true
+            tar -tzf /tmp/sb.tgz | head -3 || true
+            tar -xzf /tmp/sb.tgz -C /tmp || true
+          done
+          find /tmp -maxdepth 2 -name "sing-box" -type f -exec ls -l {} \; || true
+          for f in $(find /tmp -maxdepth 2 -name "sing-box" -type f); do gzip -9 -c "$f" | wc -c; done
