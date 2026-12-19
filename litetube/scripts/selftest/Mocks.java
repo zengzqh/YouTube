@@ -60,10 +60,13 @@ final class Mocks {
     }
 
     /** 双向管道：先结束的一方关闭两个 socket。 */
-    static void pipe(final Socket a, final Socket b) {
+    static void pipe(final Socket a, final Socket b) throws IOException {
         bg(new Runnable() {
             public void run() {
-                copy(a.getInputStream(), b.getOutputStream());
+                try {
+                    copy(a.getInputStream(), b.getOutputStream());
+                } catch (IOException ignored) {
+                }
                 close(a);
                 close(b);
             }
@@ -638,7 +641,10 @@ final class Mocks {
                 final OutputStream fout2 = out;
                 bg(new Runnable() {
                     public void run() {
-                        copy(t.getInputStream(), fout2);
+                        try {
+                            copy(t.getInputStream(), fout2);
+                        } catch (IOException ignored) {
+                        }
                         close(t);
                         close(s);
                     }
