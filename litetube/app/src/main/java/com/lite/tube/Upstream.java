@@ -83,6 +83,7 @@ final class Upstream {
     private static Upstream socks5(Socket s, ProxyNode n, String host, int port) throws IOException {
         InputStream in = s.getInputStream();
         OutputStream out = s.getOutputStream();
+        s.setSoTimeout(10000); // 握手超时，避免挂死
         boolean auth = n.user != null && !n.user.isEmpty();
         if (auth) out.write(new byte[]{5, 2, 0, 2});
         else out.write(new byte[]{5, 1, 0});
@@ -126,6 +127,7 @@ final class Upstream {
         else if (atyp == 3) readFully(in, (readFully(in, 1)[0] & 0xff));
         else if (atyp == 4) readFully(in, 16);
         readFully(in, 2);
+        s.setSoTimeout(0);
         return new Upstream(s, in, out);
     }
 
@@ -134,6 +136,7 @@ final class Upstream {
     private static Upstream httpConnect(Socket s, ProxyNode n, String host, int port) throws IOException {
         InputStream in = s.getInputStream();
         OutputStream out = s.getOutputStream();
+        s.setSoTimeout(10000);
         StringBuilder sb = new StringBuilder();
         sb.append("CONNECT ").append(host).append(':').append(port).append(" HTTP/1.1\r\n");
         sb.append("Host: ").append(host).append(':').append(port).append("\r\n");
@@ -152,6 +155,7 @@ final class Upstream {
         while ((line = readLine(in)) != null && !line.isEmpty()) {
             // 跳过应答头
         }
+        s.setSoTimeout(0);
         return new Upstream(s, in, out);
     }
 
@@ -177,6 +181,7 @@ final class Upstream {
         byte[] salt = randomBytes(saltLen);
         InputStream in = s.getInputStream();
         OutputStream out = s.getOutputStream();
+        s.setSoTimeout(10000);
         out.write(salt);
         out.flush();
         byte[] subkey = hkdfSha1(psk, salt, "ss-subkey".getBytes("UTF-8"), keyLen);
@@ -191,6 +196,7 @@ final class Upstream {
         byte[] rsalt = readFully(in, saltLen);
         byte[] rsub = hkdfSha1(psk, rsalt, "ss-subkey".getBytes("UTF-8"), keyLen);
         SsReader r = new SsReader(in, alg, rsub);
+        s.setSoTimeout(0);
         return new Upstream(s, r, w);
     }
 
@@ -319,6 +325,7 @@ final class Upstream {
         String type = n.q("type", "tcp");
         String sni = n.q("sni", n.q("host", n.host));
         Socket cur = s;
+        s.setSoTimeout(10000);
         if (sec.equals("tls")) {
             SSLSocket ssl = tlsClient(s, sni, "1".equals(n.q("allowInsecure", "0")));
             ssl.startHandshake();
@@ -349,6 +356,7 @@ final class Upstream {
             int addon = resp[1] & 0xff;
             if (resp.length < 2 + addon) resp = concat(resp, win.readAtLeast(2 + addon - resp.length));
             win.prepend(resp, 2 + addon);
+            s.setSoTimeout(0);
             return new Upstream(cur, win, new WsOutput(rawOut));
         }
 
@@ -360,6 +368,7 @@ final class Upstream {
         int addon = bin.read();
         if (addon < 0) throw new EOFException("vless 应答截断");
         skipFully(bin, addon);
+        s.setSoTimeout(0);
         return new Upstream(cur, bin, rawOut);
     }
 

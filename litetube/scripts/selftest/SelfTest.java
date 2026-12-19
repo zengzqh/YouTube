@@ -14,6 +14,7 @@ import java.net.Socket;
  */
 public final class SelfTest {
     static int failed = 0;
+    static final java.util.List<String> failedNames = new java.util.ArrayList<String>();
     private static final String UUID = "12345678-1234-1234-1234-123456789abc";
 
     public static void main(String[] args) throws Exception {
@@ -25,7 +26,9 @@ public final class SelfTest {
             System.exit(1);
         }
         if (failed > 0) {
-            System.out.println("SELFTEST FAILED: " + failed + " 项失败");
+            StringBuilder sb = new StringBuilder();
+            for (String f : failedNames) sb.append(" | ").append(f);
+            System.out.println("SELFTEST FAILED(" + failed + "):" + sb);
             System.exit(1);
         }
         System.out.println("SELFTEST OK");
@@ -222,6 +225,7 @@ public final class SelfTest {
             System.out.println("PASS " + name);
         } else {
             failed++;
+            failedNames.add(name + "=[" + detail + "]");
             System.out.println("FAIL " + name + " — " + detail);
         }
     }

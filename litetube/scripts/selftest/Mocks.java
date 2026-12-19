@@ -192,7 +192,8 @@ final class Mocks {
                             public void run() {
                                 try {
                                     serve(s);
-                                } catch (IOException ignored) {
+                                } catch (IOException e) {
+                                    e.printStackTrace(System.out);
                                 } finally {
                                     close(s);
                                 }
@@ -288,7 +289,8 @@ final class Mocks {
                             public void run() {
                                 try {
                                     serve(s);
-                                } catch (IOException ignored) {
+                                } catch (IOException e) {
+                                    e.printStackTrace(System.out);
                                 } finally {
                                     close(s);
                                 }
@@ -352,7 +354,8 @@ final class Mocks {
                             public void run() {
                                 try {
                                     serve(s);
-                                } catch (IOException ignored) {
+                                } catch (IOException e) {
+                                    e.printStackTrace(System.out);
                                 } finally {
                                     close(s);
                                 }
@@ -566,7 +569,8 @@ final class Mocks {
                             public void run() {
                                 try {
                                     serve(s);
-                                } catch (IOException ignored) {
+                                } catch (IOException e) {
+                                    e.printStackTrace(System.out);
                                 } finally {
                                     close(s);
                                 }
