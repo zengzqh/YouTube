@@ -104,7 +104,7 @@ final class LocalHttpProxy {
     // ==================== 单连接处理 ====================
 
     private void serve(Socket c) {
-        Socket u = null;
+        Upstream u = null;
         try {
             c.setSoTimeout(10000); // 读请求头阶段
             Upstream.BufferedInput ci = new Upstream.BufferedInput(c.getInputStream());

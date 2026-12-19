@@ -376,7 +376,7 @@ final class Upstream {
                     public void checkServerTrusted(X509Certificate[] c, String a) {
                     }
 
-                    public X509Certificate[] getAcceptedIssuedIssuers() {
+                    public X509Certificate[] getAcceptedIssuers() {
                         return new X509Certificate[0];
                     }
                 }}, new SecureRandom());

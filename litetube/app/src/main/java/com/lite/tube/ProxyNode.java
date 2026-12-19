@@ -2,6 +2,7 @@ package com.lite.tube;
 
 import java.io.UnsupportedEncodingException;
 import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -129,13 +130,13 @@ public final class ProxyNode {
             if (mp.indexOf(':') < 0) {
                 byte[] d = B64.decode(mp);
                 if (d == null) return null;
-                mp = new String(d, "UTF-8");
+                mp = new String(d, StandardCharsets.UTF_8);
             }
         } else {
             // 旧格式：ss://base64(method:password@host:port)
             byte[] d = B64.decode(rest);
             if (d == null) return null;
-            String dec = new String(d, "UTF-8");
+            String dec = new String(d, StandardCharsets.UTF_8);
             int a2 = dec.lastIndexOf('@');
             if (a2 < 0) return null;
             mp = dec.substring(0, a2);
