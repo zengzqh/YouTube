@@ -55,10 +55,29 @@ jobs:
 
       # 纯 Java 内核的端到端自测：mock VLESS 服务器（TLS / WS / 明文）+ CONNECT 回显
       - name: 内核自测
-        run: python3 tools/selftest.py
+        run: |
+          set -o pipefail
+          python3 tools/selftest.py 2>&1 | tee "$RUNNER_TEMP/selftest.log"
+
+      - name: 内核自测日志（失败时）
+        if: failure()
+        run: |
+          f="$RUNNER_TEMP/selftest.log"
+          [ -f "$f" ] || exit 0
+          tail -n 20 "$f" | sed 's/^/::error::/'
 
       - name: 构建 手机版 + TV 版
-        run: gradle assemblePhoneRelease assembleTvRelease --no-daemon --stacktrace
+        run: |
+          set -o pipefail
+          gradle assemblePhoneRelease assembleTvRelease --no-daemon --stacktrace \
+            2>&1 | tee "$RUNNER_TEMP/build.log"
+
+      - name: 构建日志（失败时）
+        if: failure()
+        run: |
+          f="$RUNNER_TEMP/build.log"
+          [ -f "$f" ] || exit 0
+          grep -E "error: |错误|Execution failed|What went wrong|FAILURE" -A3 "$f" | tail -n 20 | sed 's/^/::error::/' || tail -n 20 "$f" | sed 's/^/::error::/'
 
       # 纯 Java 内核没有 .so，ABI 拆包内容一致，但保持 4 个安装包的名字，
       # 方便按设备直接选；missing 的架构用同 flavor 的包补齐。
