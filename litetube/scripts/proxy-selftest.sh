@@ -8,10 +8,16 @@ cd "$(dirname "$0")/.."
 OUT="$(mktemp -d)"
 trap 'rm -rf "$OUT"' EXIT
 
-echo "== 生成测试证书 =="
-KS="$OUT/ks.jks"
-keytool -genkeypair -keystore "$KS" -storepass testpass -alias t \
-  -keyalg RSA -keysize2048 -validity 2 -dname "CN=localhost" -noprompt
+echo "== 环境 =="
+javac -version
+java -version
+
+echo "== 生成测试证书（openssl → PKCS12） =="
+KS="$OUT/ks.p12"
+openssl req -x509 -newkey rsa:2048 -keyout "$OUT/k.pem" -out "$OUT/c.pem" \
+  -days 2 -nodes -subj "/CN=localhost"
+openssl pkcs12 -export -out "$KS" -inkey "$OUT/k.pem" -in "$OUT/c.pem" \
+  -passout pass:testpass
 export SELFTEST_KS="$KS"
 
 echo "== javac（纯 Java 代理核心 + 自测） =="

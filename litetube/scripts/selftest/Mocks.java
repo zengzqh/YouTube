@@ -535,7 +535,7 @@ final class Mocks {
             if (tls) {
                 String path = System.getenv("SELFTEST_KS");
                 if (path == null) throw new IOException("SELFTEST_KS 未设置");
-                KeyStore kst = KeyStore.getInstance("JKS");
+                KeyStore kst = KeyStore.getInstance("PKCS12");
                 kst.load(new FileInputStream(path), "testpass".toCharArray());
                 KeyManagerFactory kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
                 kmf.init(kst, "testpass".toCharArray());

@@ -45,7 +45,7 @@ jobs:
           if [ "$rc" -ne 0 ]; then
             # 每步最多只保留约10条注解：只把关键错误行做成注解
             echo "::error::纯Java代理自测失败 (rc=$rc)"
-            m="$(grep -E 'FAIL |error:|错误|Exception|失败' selftest.log | head -7 || true)"
+            m="$(grep -E 'FAIL |[Ee]rror|错误|Exception|失败|Illegal|Usage|not found|NoClassDef' selftest.log | head -7 || true)"
             if [ -z "$m" ]; then m="$(tail -7 selftest.log || true)"; fi
             printf '%s\n' "$m" | sed 's/^/::error::/' || true
             exit 1
