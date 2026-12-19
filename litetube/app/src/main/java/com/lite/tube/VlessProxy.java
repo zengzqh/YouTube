@@ -372,6 +372,7 @@ public final class VlessProxy {
 
             String head = readHead(in);
             if (head == null) {
+                lastError = "客户端没发请求头";
                 closeQuietly(c);
                 return;
             }
@@ -379,6 +380,7 @@ public final class VlessProxy {
             String requestLine = eol < 0 ? head : head.substring(0, eol);
             String[] parts = requestLine.split(" ");
             if (parts.length < 3) {
+                lastError = "请求行无法解析：" + requestLine;
                 closeQuietly(c);
                 return;
             }
@@ -405,6 +407,7 @@ public final class VlessProxy {
             // 普通 HTTP 请求（绝对 URI，例如 GET http://host/x）：改写为 origin-form 后转发
             int schemeEnd = target.indexOf("://");
             if (schemeEnd < 0) {
+                lastError = "既不是 CONNECT 也不是绝对 URI：" + target;
                 closeQuietly(c);
                 return;
             }

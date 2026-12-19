@@ -40,7 +40,7 @@ public final class SelfTest {
                 }
                 String httpMsg;
                 try {
-                    httpMsg = http(httpPort) ? "通" : "内容不符";
+                    httpMsg = http(httpPort);
                 } catch (Exception e) {
                     httpMsg = "异常 " + e;
                 }
@@ -63,16 +63,26 @@ public final class SelfTest {
     }
 
     /** 请求拦截模式（老 WebView 兜底）：VlessProxy.get 应该拿到目标页面的完整响应。 */
-    private static boolean http(int httpPort) throws Exception {
+    private static String http(int httpPort) throws Exception {
         VlessProxy.Relay res = null;
         try {
             res = VlessProxy.get("GET", "http://127.0.0.1:" + httpPort + "/hello", null);
-            byte[] buf = new byte[128];
+            System.out.println("        [debug] 响应状态 " + res.status + "，头 " + res.headers.keySet());
+            int want = 64;
+            String cl = res.headers.get("Content-Length");
+            if (cl != null) {
+                try {
+                    want = Math.min(Integer.parseInt(cl.trim()), 4096);
+                } catch (NumberFormatException ignored) {
+                }
+            }
+            byte[] buf = new byte[Math.max(want, 1)];
             int n = 0;
             int r;
-            while (n < buf.length && (r = res.body.read(buf, n, buf.length - n)) > 0) n += r;
+            while (n < want && (r = res.body.read(buf, n, want - n)) > 0) n += r;
             String body = new String(buf, 0, n, "UTF-8");
-            return res.status == 200 && body.contains("hello-vless");
+            System.out.println("        [debug] 正文 " + n + " 字节：" + body);
+            return (res.status == 200 && body.contains("hello-vless")) ? "通" : ("HTTP " + res.status + " 正文不符：" + body);
         } finally {
             if (res != null) res.close();
         }
