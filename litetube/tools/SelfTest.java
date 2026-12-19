@@ -8,20 +8,21 @@ import java.net.Socket;
 /**
  * 内核自测（只在开发/CI 用，不打包进 APK，见 tools/selftest.py）。
  *
- * 用法：java -cp <classes> com.lite.tube.SelfTest <echo端口> <http端口> <vless链接> [更多链接…]
+ * 用法：java -cp <classes> com.lite.tube.SelfTest <echo端口> <http端口> <https端口> <vless链接> [更多链接…]
  * 每个链接都会：起本地代理 → 用 CONNECT 连 echo 服务 → 校验回显 → 关闭代理。
  */
 public final class SelfTest {
 
     public static void main(String[] args) throws Exception {
-        if (args.length < 3) {
-            System.out.println("用法: SelfTest <echo端口> <http端口> <vless链接>…");
+        if (args.length < 4) {
+            System.out.println("用法: SelfTest <echo端口> <http端口> <https端口> <vless链接>…");
             System.exit(2);
         }
         int echoPort = Integer.parseInt(args[0]);
         int httpPort = Integer.parseInt(args[1]);
+        int httpsPort = Integer.parseInt(args[2]);
         int fail = 0;
-        for (int i = 2; i < args.length; i++) {
+        for (int i = 3; i < args.length; i++) {
             String link = args[i];
             VlessParser.Node n = VlessParser.parse(link);
             String title = n == null ? link : (n.transport + "/" + n.security + " " + n.host + ":" + n.port);
@@ -40,9 +41,11 @@ public final class SelfTest {
                 }
                 String httpMsg;
                 try {
-                    httpMsg = http(httpPort, "/hello");
-                    String chunked = http(httpPort, "/chunked");
+                    httpMsg = http("http://127.0.0.1:" + httpPort + "/hello");
+                    String chunked = http("http://127.0.0.1:" + httpPort + "/chunked");
                     if (!"通".equals(chunked)) httpMsg = "chunked " + chunked;
+                    String tls = http("https://localhost:" + httpsPort + "/hello");
+                    if (!"通".equals(tls)) httpMsg = "https " + tls;
                 } catch (Exception e) {
                     httpMsg = "异常 " + e;
                 }
@@ -65,10 +68,10 @@ public final class SelfTest {
     }
 
     /** 请求拦截模式（老 WebView 兜底）：VlessProxy.get 应该拿到目标页面的完整响应。 */
-    private static String http(int httpPort, String path) throws Exception {
+    private static String http(String url) throws Exception {
         VlessProxy.Relay res = null;
         try {
-            res = VlessProxy.get("GET", "http://127.0.0.1:" + httpPort + path, null);
+            res = VlessProxy.get("GET", url, null);
             System.out.println("        [debug] 响应状态 " + res.status + "，头 " + res.headers.keySet());
             int want = 64;
             String cl = res.headers.get("Content-Length");

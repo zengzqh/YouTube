@@ -120,11 +120,21 @@ final class VlessSocket {
 
     // ---------------------------------------------------------------- TLS
 
+    /** 建一个 TLS 上下文；trustAll=true 时不做证书校验。 */
+    static SSLContext context(boolean trustAll) throws IOException {
+        try {
+            SSLContext ctx = SSLContext.getInstance("TLS");
+            ctx.init(null, trustAll ? new TrustManager[]{TRUST_ALL} : null, new SecureRandom());
+            return ctx;
+        } catch (Exception e) {
+            throw new IOException("TLS 初始化失败：" + msg(e));
+        }
+    }
+
     private static Socket tls(Socket raw, VlessParser.Node n) throws IOException {
         String sni = n.serverName();
         try {
-            SSLContext ctx = SSLContext.getInstance("TLS");
-            ctx.init(null, n.allowInsecure ? new TrustManager[]{TRUST_ALL} : null, new SecureRandom());
+            SSLContext ctx = context(n.allowInsecure);
             SSLSocket s = (SSLSocket) ctx.getSocketFactory().createSocket(raw, sni, n.port, true);
             s.setSoTimeout(TIMEOUT);
             s.startHandshake();

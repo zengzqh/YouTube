@@ -27,6 +27,7 @@ UUID_BIN = bytes.fromhex(UUID_STR.replace("-", ""))
 
 ECHO_PORT = 18081
 HTTP_PORT = 18082
+HTTPS_PORT = 18083
 TLS_PORT = 18443
 WS_PORT = 18444
 PLAIN_PORT = 18445
@@ -315,6 +316,36 @@ def http_server(port):
     return ls
 
 
+def https_worker(conn, ctx):
+    try:
+        conn = ctx.wrap_socket(conn, server_side=True)
+    except Exception:
+        try:
+            conn.close()
+        except Exception:
+            pass
+        return
+    http_worker(conn)
+
+
+def https_server(port, ctx):
+    ls = socket.socket()
+    ls.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    ls.bind(("127.0.0.1", port))
+    ls.listen(32)
+
+    def loop():
+        while True:
+            try:
+                c, _ = ls.accept()
+            except OSError:
+                return
+            threading.Thread(target=https_worker, args=(c, ctx), daemon=True).start()
+
+    threading.Thread(target=loop, daemon=True).start()
+    return ls
+
+
 def make_cert(tmp):
     cert, key = os.path.join(tmp, "c.pem"), os.path.join(tmp, "k.pem")
     subprocess.run(
@@ -340,6 +371,7 @@ def main():
 
     servers = [echo_server(ECHO_PORT),
                http_server(HTTP_PORT),
+               https_server(HTTPS_PORT, ctx),
                serve(TLS_PORT, "tls", ctx),
                serve(WS_PORT, "wstls", ctx),
                serve(PLAIN_PORT, "plain")]
@@ -366,7 +398,7 @@ def main():
     time.sleep(0.3)
     print("运行端到端用例 …")
     rc = subprocess.run(["java", "-cp", out, "com.lite.tube.SelfTest",
-                         str(ECHO_PORT), str(HTTP_PORT)] + links).returncode
+                         str(ECHO_PORT), str(HTTP_PORT), str(HTTPS_PORT)] + links).returncode
     for s in servers:
         try:
             s.close()

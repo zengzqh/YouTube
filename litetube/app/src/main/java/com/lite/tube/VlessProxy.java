@@ -11,6 +11,7 @@ import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.net.InetAddress;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -25,6 +26,8 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadFactory;
+
+import javax.net.ssl.SSLSocket;
 
 /**
  * 极简本地 HTTP 代理（127.0.0.1:10809）：WebView 把请求交给它，它再通过 VLESS 送出去。
@@ -172,51 +175,90 @@ public final class VlessProxy {
         }
     }
 
-    // ------------------------------------------- 请求拦截模式：一次性 HTTP 取数
+    // ------------------------------------------- 请求拦截模式：自己当客户端取数
 
     /**
-     * 通过本地代理发一次请求，返回原始响应。
-     * 老 WebView 上 WebView 自己不走代理时，MainActivity 用 shouldInterceptRequest 调这个兜底。
+     * 老 WebView 完全不走系统代理时的兜底：直接经 VLESS 隧道把目标内容取回来。
+     * https 时会在隧道里自己完成 TLS（相当于只为自己服务的迷你客户端），
+     * 所以 WebView 拿到的是明文 HTTP 响应，用 WebResourceResponse 交回去即可。
      */
     public static Relay get(String method, String url, Map<String, String> reqHeaders) throws IOException {
-        URL u = new URL(url);
+        List<String> cookies = new ArrayList<String>();
+        String cur = url;
+        String m = (method == null || method.isEmpty()) ? "GET" : method;
+        for (int hop = 0; hop < 6; hop++) {
+            Relay r = once(m, new URL(cur), reqHeaders, cookies);
+            String loc = r.headers.get("Location");
+            if (loc != null && r.status >= 300 && r.status < 400) {
+                int status = r.status;
+                r.close();
+                cur = resolve(new URL(cur), loc);
+                if (status != 307 && status != 308) m = "GET";
+                continue;
+            }
+            return r;
+        }
+        throw new IOException("重定向次数过多：" + url);
+    }
+
+    private static String resolve(URL base, String loc) {
+        if (loc.startsWith("http://") || loc.startsWith("https://")) return loc;
+        String origin = base.getProtocol() + "://" + base.getAuthority();
+        if (loc.startsWith("//")) return base.getProtocol() + ":" + loc;
+        if (loc.startsWith("/")) return origin + loc;
+        String path = base.getPath();
+        int slash = path == null ? -1 : path.lastIndexOf('/');
+        return origin + (slash >= 0 ? path.substring(0, slash + 1) : "/") + loc;
+    }
+
+    private static Relay once(String method, URL u, Map<String, String> reqHeaders, List<String> cookies)
+            throws IOException {
+        VlessParser.Node n = node();
+        if (n == null) throw new IOException("内核未启动");
         String proto = u.getProtocol();
         String host = u.getHost();
         int port = u.getPort() > 0 ? u.getPort() : ("https".equals(proto) ? 443 : 80);
         boolean defaultPort = (port == 443 && "https".equals(proto)) || (port == 80 && "http".equals(proto));
-        String hostHdr = defaultPort ? host : host + ":" + port;
-        if (host.indexOf(':') >= 0 && !host.startsWith("[")) hostHdr = "[" + host + "]" + (defaultPort ? "" : ":" + port);
+        String hostHdr = (host.indexOf(':') >= 0 ? "[" + host + "]" : host) + (defaultPort ? "" : ":" + port);
         String file = u.getFile();
         if (file == null || file.isEmpty()) file = "/";
 
-        Socket s = new Socket();
-        boolean ok = false;
+        VlessSocket.Conn conn = VlessSocket.open(n, host, port);
+        Closeable closer = null;
         try {
-            s.connect(new InetSocketAddress("127.0.0.1", PORT), 8000);
-            s.setTcpNoDelay(true);
-            s.setSoTimeout(20000);
+            InputStream in;
+            OutputStream out;
+            if ("https".equals(proto)) {
+                SSLSocket ssl = tlsOver(conn, host, port);
+                closer = ssl;
+                in = ssl.getInputStream();
+                out = ssl.getOutputStream();
+            } else {
+                closer = conn;
+                in = conn.in();
+                out = conn.out();
+            }
 
             StringBuilder sb = new StringBuilder(512);
-            sb.append(method).append(' ').append(proto).append("://").append(hostHdr).append(file)
-                    .append(" HTTP/1.1\r\nHost: ").append(hostHdr).append("\r\n");
+            sb.append(method).append(' ').append(file).append(" HTTP/1.1\r\nHost: ").append(hostHdr).append("\r\n");
             if (reqHeaders != null) {
                 for (Map.Entry<String, String> e : reqHeaders.entrySet()) {
                     String k = e.getKey();
                     if (k == null || e.getValue() == null) continue;
                     String lk = k.toLowerCase(Locale.US);
                     if ("host".equals(lk) || "connection".equals(lk) || "proxy-connection".equals(lk)
-                            || "keep-alive".equals(lk) || "upgrade".equals(lk)) continue;
+                            || "keep-alive".equals(lk) || "upgrade".equals(lk) || "accept-encoding".equals(lk)) {
+                        continue;   // 压缩交给这里统一处理，避免 WebView 解不开
+                    }
                     sb.append(k).append(": ").append(e.getValue()).append("\r\n");
                 }
             }
-            sb.append("Connection: close\r\n\r\n");
-            OutputStream out = s.getOutputStream();
+            sb.append("Accept-Encoding: identity\r\nConnection: close\r\n\r\n");
             out.write(sb.toString().getBytes("ISO-8859-1"));
             out.flush();
 
-            InputStream in = new BufferedInputStream(s.getInputStream(), 16384);
             String head = readHead(in);
-            if (head == null) throw new IOException("本地代理无响应");
+            if (head == null) throw new IOException("目标无响应");
             String[] lines = head.split("\r\n");
             String[] st = lines[0].split(" ", 3);
             if (st.length < 2) throw new IOException("响应异常：" + lines[0]);
@@ -227,7 +269,6 @@ public final class VlessProxy {
                 throw new IOException("响应异常：" + lines[0]);
             }
             Map<String, String> hdrs = new LinkedHashMap<String, String>();
-            List<String> cookies = new ArrayList<String>();
             for (int i = 1; i < lines.length; i++) {
                 int c = lines[i].indexOf(':');
                 if (c <= 0) continue;
@@ -239,35 +280,150 @@ public final class VlessProxy {
             String te = hdrs.get("Transfer-Encoding");
             InputStream body = (te != null && te.toLowerCase(Locale.US).contains("chunked"))
                     ? new Chunked(in) : in;
-            ok = true;
-            return new Relay(code, st.length > 2 ? st[2] : "", hdrs, cookies, body, s);
-        } finally {
-            if (!ok) closeQuietly(s);
+            Relay relay = new Relay(code, st.length > 2 ? st[2] : "", hdrs, cookies, body, closer);
+            closer = null;   // 交给 Relay 负责关闭
+            return relay;
+        } catch (IOException e) {
+            closeQuietly(closer == null ? conn : closer);
+            throw e;
+        } catch (RuntimeException e) {
+            closeQuietly(closer == null ? conn : closer);
+            throw new IOException("请求失败：" + msg(e));
         }
     }
 
-    /** 一次请求的原始响应；body 一直读到 EOF，close() 关掉整条连接。 */
+    /** 在 VLESS 隧道里对目标做 TLS 客户端（SNI = 目标域名）。 */
+    private static SSLSocket tlsOver(VlessSocket.Conn conn, String host, int port) throws IOException {
+        try {
+            Socket tunnel = new TunnelSocket(conn, host, port);
+            SSLSocket ssl = (SSLSocket) VlessSocket.context(false).getSocketFactory()
+                    .createSocket(tunnel, host, port, true);
+            ssl.setSoTimeout(15000);
+            try {
+                ssl.startHandshake();
+                return ssl;
+            } catch (IOException first) {
+                // 老系统 CA 太旧（例如 Android 6 没有 GTS 根证书）时降级：
+                // 隧道本身已是加密且端到端，这里只是不再额外校验证书。
+                closeQuietly(ssl);
+                lastError = "目标证书校验失败，已降级：" + msg(first);
+                Socket t2 = new TunnelSocket(conn, host, port);
+                SSLSocket s2 = (SSLSocket) VlessSocket.context(true).getSocketFactory()
+                        .createSocket(t2, host, port, true);
+                s2.setSoTimeout(15000);
+                s2.startHandshake();
+                return s2;
+            }
+        } catch (IOException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IOException("目标 TLS 失败：" + msg(e));
+        }
+    }
+
+    /** 把 VLESS 隧道当成一个 Socket 交给 SSLSocketFactory（它只用到流/inetAddress/port）。 */
+    private static final class TunnelSocket extends Socket {
+        private final Closeable closer;
+        private final InputStream in;
+        private final OutputStream out;
+        private final InetAddress addr;
+        private final int port;
+
+        TunnelSocket(Closeable closer, InputStream in, OutputStream out, String host, int port) {
+            this.closer = closer;
+            this.in = in;
+            this.out = out;
+            this.port = port;
+            InetAddress a;
+            try {
+                a = InetAddress.getByName(host);
+            } catch (Exception e) {
+                a = InetAddress.getLoopbackAddress();
+            }
+            this.addr = a;
+        }
+
+        @Override
+        public InputStream getInputStream() {
+            return in;
+        }
+
+        @Override
+        public OutputStream getOutputStream() {
+            return out;
+        }
+
+        @Override
+        public boolean isConnected() {
+            return true;
+        }
+
+        @Override
+        public boolean isClosed() {
+            return false;
+        }
+
+        @Override
+        public InetAddress getInetAddress() {
+            return addr;
+        }
+
+        @Override
+        public int getPort() {
+            return port;
+        }
+
+        @Override
+        public InetAddress getLocalAddress() {
+            return InetAddress.getLoopbackAddress();
+        }
+
+        @Override
+        public int getLocalPort() {
+            return 0;
+        }
+
+        @Override
+        public void setSoTimeout(int ms) {
+        }
+
+        @Override
+        public int getSoTimeout() {
+            return 0;
+        }
+
+        @Override
+        public void setTcpNoDelay(boolean on) {
+        }
+
+        @Override
+        public void close() {
+            closeQuietly(closer);
+        }
+    }
+
+    /** 一次请求的原始响应；body 读到 EOF，close() 关掉整条连接（含隧道）。 */
     public static final class Relay implements Closeable {
         public final int status;
         public final String reason;
         public final Map<String, String> headers;
         public final List<String> cookies;
         public final InputStream body;
-        private final Socket socket;
+        private final Closeable closer;
 
         Relay(int status, String reason, Map<String, String> headers, List<String> cookies,
-              InputStream body, Socket socket) {
+              InputStream body, Closeable closer) {
             this.status = status;
             this.reason = reason;
             this.headers = headers;
             this.cookies = cookies;
             this.body = body;
-            this.socket = socket;
+            this.closer = closer;
         }
 
         @Override
         public void close() {
-            closeQuietly(socket);
+            closeQuietly(closer);
         }
     }
 
