@@ -14,12 +14,12 @@ function downloadZip() {
 }
 
 const features = [
-  ["🪶", "极致轻量", "纯 Java + 系统 WebView，无 AppCompat / Kotlin / 大型库。单个 APK 约 12 MB（大头是 Xray 内核），按 CPU 架构拆包。"],
+  ["🪶", "极致轻量", "纯 Java + 系统 WebView，无 AppCompat / Kotlin / 原生二进制。单个 APK 约 80 KB（代理内核也是自己写的 Java）。"],
   ["🔑", "电视码登录", "TV 界面使用 YouTube 官方“输入代码”登录：电视显示代码，手机打开 youtube.com/activate 输入即可。"],
-  ["🛡️", "内置 VLESS 代理", "内置 Xray-core，支持 TCP / WS / gRPC / HTTPUpgrade / XHTTP，TLS 与 REALITY。不用 VPN 权限，只代理本应用。"],
+  ["🛡️", "内置 VLESS 代理", "纯 Java VLESS 客户端 + 本地 HTTP 代理：传输 TCP（含 http 伪装）/ WS，安全层 TLS / none。不用 VPN 权限，只代理本应用。"],
   ["📱", "扫码添加代理", "电视显示二维码，手机扫码后在网页里粘贴 vless:// 或订阅地址，一键发送到电视，不用遥控器打字。"],
   ["🚫", "去广告", "剔除 adPlacements / playerAds / adSlots，屏蔽广告请求，自动跳过残留贴片，隐藏推广位。"],
-  ["🧹", "不膨胀", "启动/退出时检查缓存，超限自动清理且不影响登录；Xray 日志关闭；节点只存一行链接。"],
+  ["🧹", "不膨胀", "启动/退出时检查缓存，超限自动清理且不影响登录；内核无子进程、无配置文件；节点只存一行链接。"],
   ["🎮", "遥控器适配", "方向键 / 确认键由 YouTube TV 页面处理；返回键=返回；菜单键或长按返回键=打开设置。"],
   ["📦", "手机 + TV 两个版本", "同一份源码两个 flavor：phone 与 tv，各有 armeabi-v7a / arm64-v8a，共 4 个 APK。"],
 ];
@@ -32,8 +32,8 @@ const keys = [
 ];
 
 const tree = `LiteTube/                      ← 整个目录推到 GitHub 仓库根
-├─ .github/workflows/build-apk.yml   GitHub Actions 打包流程
-├─ scripts/fetch-xray.sh             下载 Xray 内核 → libxray.so
+├─ .github/workflows/build-apk.yml   GitHub Actions：内核自测 → 打包 → 发版
+├─ tools/selftest.py                 内核自测（mock VLESS 服务器 + 回显用例）
 ├─ settings.gradle / build.gradle / gradle.properties
 └─ app/
    ├─ build.gradle                   minSdk 23，flavor: phone / tv，ABI 拆包
@@ -43,9 +43,10 @@ const tree = `LiteTube/                      ← 整个目录推到 GitHub 仓�
       ├─ res/drawable/               矢量图标 + TV banner
       └─ java/com/lite/tube/
          ├─ MainActivity.java        WebView、遥控器按键、广告注入
-         ├─ XrayManager.java         启动/停止 Xray 子进程，测速
+         ├─ VlessProxy.java          本地 HTTP 代理（127.0.0.1:10809）+ 测速
+         ├─ VlessSocket.java         纯 Java VLESS 客户端（TLS / WS / 请求头）
          ├─ WebProxy.java            让 WebView 走本地代理（含 Android 6 兼容）
-         ├─ VlessParser.java         vless:// → Xray 配置
+         ├─ VlessParser.java         解析 vless://，判断节点是否被轻量内核支持
          ├─ Importer.java            链接 / 订阅(base64) 导入
          ├─ LanServer.java           局域网接收页（手机扫码提交）
          ├─ AddProxyActivity.java    二维码界面
@@ -55,6 +56,7 @@ const tree = `LiteTube/                      ← 整个目录推到 GitHub 仓�
 const notes = [
   ["WebView 要够新", "Android 6 自带的 WebView 太旧，YouTube TV 页面可能白屏。请在应用商店把“Android System WebView”升级到较新版本（建议 ≥ 90）。打不开时在设置里切换“TV 界面标识(UA)”。"],
   ["我没法替你编译", "这份源码无法在此环境里实际编译与真机测试，请通过 GitHub Actions 构建。若构建报错，把日志贴给我，我来修。"],
+  ["不支持的节点", "轻量内核只做 tcp / ws + tls / none。REALITY、gRPC、XHTTP、HTTPUpgrade 需要 Xray 的 TLS 指纹伪装等能力，设置页会直接提示“不支持”，请在服务端加一个 TLS + WS 入站。"],
   ["去广告会过时", "YouTube 改版后广告字段可能变化，届时只需更新 assets/ads.js，无需改 Java。"],
   ["订阅格式", "支持返回 base64 / 明文 vless 列表的订阅；Clash、sing-box 配置不支持。国内订阅域名若被墙，请先用 vless 链接添加一个节点，再更新订阅（更新时会走已启动的代理）。"],
   ["手机版登录", "手机版默认 m.youtube.com（Google 网页登录，偶尔被拒）。失败时在设置里切到“TV 界面”，用电视码登录。"],
@@ -90,12 +92,12 @@ export default function App() {
               onClick={downloadZip}
               className="rounded-xl bg-red-600 px-6 py-3 font-semibold text-white shadow-lg shadow-red-900/40 transition hover:bg-red-500 focus:outline-none focus:ring-4 focus:ring-red-400/50"
             >
-              ⬇ 下载 Android 源码 (zip · 36 KB)
+              ⬇ 下载 Android 源码 (zip · 43 KB)
             </button>
             <span className="text-sm text-neutral-500">含 GitHub 工作流、README、全部 Java 源码</span>
           </div>
           <div className="mt-8 flex flex-wrap gap-2 text-xs">
-            {["Android 6.0+", "小米电视", "VLESS / REALITY", "Xray-core", "无广告", "扫码添加代理"].map((t) => (
+            {["Android 6.0+", "小米电视", "80 KB", "纯 Java VLESS", "无广告", "扫码添加代理"].map((t) => (
               <span key={t} className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-neutral-300">
                 {t}
               </span>
@@ -175,7 +177,7 @@ export default function App() {
                   "电视首次启动自动进入“添加代理”，显示二维码（内容为 http://电视IP:8686/?k=一次性口令）。",
                   "手机与电视同一 Wi-Fi，扫码打开网页。",
                   "粘贴 vless:// 链接（可多行）或订阅地址，点“发送到电视”。",
-                  "电视自动解析、保存节点并启动内置 Xray，进入 YouTube。",
+                  "电视自动解析、保存节点并启动内置代理，进入 YouTube。",
                 ].map((s, i) => (
                   <li key={i} className="flex gap-3">
                     <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-red-600/80 text-xs text-white">{i + 1}</span>
@@ -226,10 +228,12 @@ export default function App() {
           <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-6 text-sm leading-relaxed text-neutral-300">
             <p>
               App 本体只有一个 <b className="text-white">WebView</b>，加载 <code className="text-red-300">youtube.com/tv</code>（TV）或{" "}
-              <code className="text-red-300">m.youtube.com</code>（手机）。工作流在构建时下载 Xray-core 并改名为{" "}
-              <code className="text-red-300">libxray.so</code> 放进 APK，运行时作为子进程监听{" "}
-              <code className="text-red-300">127.0.0.1:10809</code>，再通过 WebView 官方 ProxyController（老系统用兼容方案）把 YouTube 流量交给它。
-              服务器域名在 Java 侧先解析成 IP，避开 Go 内核在 Android 上没有 resolv.conf 的问题。
+              <code className="text-red-300">m.youtube.com</code>（手机）。代理内核是三个纯 Java 类：{" "}
+              <code className="text-red-300">VlessProxy</code> 在 127.0.0.1:10809 起一个 HTTP 代理，
+              <code className="text-red-300">VlessSocket</code> 负责 VLESS 握手（TCP → 可选 TLS → 可选 WebSocket，然后写 VLESS 请求头），
+              再通过 WebView 官方 ProxyController（老系统用兼容方案）把 YouTube 流量交给它。
+              目标域名原样写进 VLESS 头由服务器解析，避免本地 DNS 污染；返回方向剥掉响应头后就是透明字节流。
+              没有 <code className="text-red-300">.so</code>、没有子进程、没有配置文件，所以 APK 从 12 MB 降到 80 KB。
             </p>
             <p className="mt-3">
               去广告脚本在页面脚本之前注入（新 WebView 用 DocumentStartScript，老 WebView 由 App 拉取页面 HTML 并在 &lt;head&gt; 里嵌入）。

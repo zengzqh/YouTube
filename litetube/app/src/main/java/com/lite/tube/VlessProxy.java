@@ -10,6 +10,11 @@ import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadFactory;
@@ -27,6 +32,9 @@ public final class VlessProxy {
     private static ServerSocket server;
     private static VlessParser.Node node;
     private static ExecutorService pool;
+
+    /** 正在转发中的连接（客户端 socket + VLESS 连接），stop() 时一并关掉。 */
+    private static final Set<Closeable> ACTIVE = Collections.synchronizedSet(new HashSet<Closeable>());
 
     private VlessProxy() {
     }
@@ -91,6 +99,13 @@ public final class VlessProxy {
         ExecutorService p = pool;
         pool = null;
         if (p != null) p.shutdownNow();
+        // 关掉还在转发中的连接，否则换节点后旧隧道会挂着线程不放
+        List<Closeable> open;
+        synchronized (ACTIVE) {
+            open = new ArrayList<Closeable>(ACTIVE);
+        }
+        for (Closeable c : open) closeQuietly(c);
+        ACTIVE.clear();
     }
 
     public static synchronized boolean isRunning() {
@@ -159,6 +174,7 @@ public final class VlessProxy {
             n = node;
         }
         VlessSocket.Conn s = null;
+        ACTIVE.add(c);
         try {
             if (n == null) {
                 closeQuietly(c);
@@ -193,6 +209,7 @@ public final class VlessProxy {
                 String host = trimBrackets(target.substring(0, colon));
                 int port = Integer.parseInt(target.substring(colon + 1));
                 s = VlessSocket.open(n, host, port);
+                ACTIVE.add(s);
                 out.write("HTTP/1.1 200 Connection Established\r\n\r\n".getBytes("ISO-8859-1"));
                 out.flush();
                 c.setSoTimeout(0);
@@ -219,6 +236,7 @@ public final class VlessProxy {
             }
             String rest = eol < 0 ? "\r\n" : head.substring(eol + 2);
             s = VlessSocket.open(n, trimBrackets(host), port);
+            ACTIVE.add(s);
             s.out().write((method + " " + path + " HTTP/1.1\r\n" + rest).getBytes("ISO-8859-1"));
             s.out().flush();
             c.setSoTimeout(0);
@@ -226,6 +244,9 @@ public final class VlessProxy {
         } catch (Throwable t) {
             closeQuietly(s);
             closeQuietly(c);
+        } finally {
+            if (s != null) ACTIVE.remove(s);
+            ACTIVE.remove(c);
         }
     }
 
