@@ -40,9 +40,14 @@ jobs:
           rc=0
           bash scripts/proxy-selftest.sh > selftest.log 2>&1 || rc=$?
           cat selftest.log
+          # 完整日志末尾写入 Step Summary（不受注解数量限制）
+          { echo '### 纯Java代理自测输出（末100行）'; echo '```'; tail -100 selftest.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           if [ "$rc" -ne 0 ]; then
+            # 每步最多只保留约10条注解：只把关键错误行做成注解
             echo "::error::纯Java代理自测失败 (rc=$rc)"
-            tail -80 selftest.log | sed 's/^/::error::/'
+            m="$(grep -E 'FAIL |error:|错误|Exception|失败' selftest.log | head -7 || true)"
+            if [ -z "$m" ]; then m="$(tail -7 selftest.log || true)"; fi
+            printf '%s\n' "$m" | sed 's/^/::error::/' || true
             exit 1
           fi
 
