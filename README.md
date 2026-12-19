@@ -18,12 +18,25 @@
 
 | 文件 | 说明 | 体积 |
 |---|---|---|
-| `app-tv-armeabi-v7a-release.apk` | **小米电视 / Android 6 电视（32 位，最常用）** | ~80 KB |
+| `app-tv-armeabi-v7a-release.apk` | **小米电视 / Android 6 电视（32 位，最常用）** | ~90 KB |
 | `app-tv-arm64-v8a-release.apk` | 64 位电视 | ~80 KB |
 | `app-phone-armeabi-v7a-release.apk` | 手机版 32 位 | ~80 KB |
 | `app-phone-arm64-v8a-release.apk` | 手机版 64 位（现代手机） | ~80 KB |
 
 > 不确定电视架构就装 `armeabi-v7a`，64 位设备也能运行 32 位包。
+
+## 1.2.0：老 WebView 也能用（代理方式 + 自检）
+
+1.1.0 的纯 Java 内核依赖 WebView 自己走本地代理。但老 WebView（Android 6 自带、不支持官方 `ProxyController`）
+上这条链路经常静默失效：请求根本不会进本地代理，页面上就是一直转圈/白屏。1.2.0 补了三件事：
+
+- **广播补发**：老 WebView 靠 Chromium 的 `ProxyChangeListener` 接收 `PROXY_CHANGE`，而它是在网络栈初始化时才注册接收器的，
+  早发等于白发 —— 现在会在 0.25/0.8/1.8/3.5 秒各补发一次，并在页面开始/加载完成时再补。
+- **请求拦截兜底**：完全不依赖 WebView 代理，在 `shouldInterceptRequest` 里把每个 GET/HEAD 自己送进 VLESS 隧道
+  （隧道内自己做 HTTPS 的 TLS、跟随重定向、把 Set-Cookie 写回 CookieManager、解 chunked、透传状态码与 Range）。
+  设置页「代理方式」可选 自动 / 系统代理 / 请求拦截。
+- **自检**：设置页点「🔍 自检」，电视上直接显示 WebView 代理能力、实际生效方式、已接连接数、
+  VLESS 建链耗时和出站请求结果 —— 到底是节点不通还是请求没进来，一眼能看出来。
 
 ## 1.1.0：代理内核换成纯 Java
 
