@@ -14,7 +14,7 @@ function downloadZip() {
 }
 
 const features = [
-  ["🪶", "极致轻量", "纯 Java + 系统 WebView，无 AppCompat / Kotlin / 原生库，没有子进程。APK 约 90 KB，启动即用。"],
+  ["🪶", "极致轻量", "纯 Java + 系统 WebView，无 AppCompat / Kotlin / 原生库，没有子进程。APK 约 45 KB，启动即用。"],
   ["🔑", "电视码登录", "TV 界面使用 YouTube 官方“输入代码”登录：电视显示代码，手机打开 youtube.com/activate 输入即可。"],
   ["🚫", "去广告", "剔除 adPlacements / playerAds / adSlots，屏蔽广告请求，自动跳过残留贴片，隐藏推广位。"],
   ["🧹", "不膨胀", "启动/退出时检查缓存，超限自动清理且不影响登录；设置只有界面模式、UA、清缓存。"],
@@ -79,7 +79,7 @@ export default function App() {
             <span className="text-red-500">手机版 + 小米电视版</span>
           </h1>
           <p className="mt-5 max-w-2xl text-lg text-neutral-400">
-            Android 6.0+，纯 Java + 系统 WebView，APK 约 90 KB；电视码登录，遥控器友好，去广告，不占空间。
+            Android 6.0+，纯 Java + 系统 WebView，APK 约 45 KB；电视码登录，遥控器友好，去广告，不占空间。
             不含任何代理（设备网络需能直连 YouTube）。下载源码 → 推到 GitHub → 一键 Actions 打包成 APK。
           </p>
           <div className="mt-8 flex flex-wrap items-center gap-3">
@@ -87,12 +87,12 @@ export default function App() {
               onClick={downloadZip}
               className="rounded-xl bg-red-600 px-6 py-3 font-semibold text-white shadow-lg shadow-red-900/40 transition hover:bg-red-500 focus:outline-none focus:ring-4 focus:ring-red-400/50"
             >
-              ⬇ 下载 Android 源码 (zip · 45 KB)
+              ⬇ 下载 Android 源码 (zip · 17 KB)
             </button>
             <span className="text-sm text-neutral-500">含 GitHub 工作流、README、全部 Java 源码</span>
           </div>
           <div className="mt-8 flex flex-wrap gap-2 text-xs">
-            {["Android 6.0+", "小米电视", "90 KB", "纯 Java", "无广告", "不含代理"].map((t) => (
+            {["Android 6.0+", "小米电视", "45 KB", "纯 Java", "无广告", "不含代理"].map((t) => (
               <span key={t} className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-neutral-300">
                 {t}
               </span>

@@ -2,7 +2,7 @@
 
 极简 YouTube 客户端（手机版 + 小米电视/Android TV 版），Android 6.0+。**不含代理**。
 
-- **轻量**：纯 Java + 系统 WebView，无 AppCompat / Kotlin / 原生库，APK ≈ 90 KB，无子进程
+- **轻量**：纯 Java + 系统 WebView，无 AppCompat / Kotlin / 原生库，APK ≈ 45 KB，无子进程
 - **登录**：TV 界面用 YouTube 官方“电视码”登录（电视显示代码 → 手机打开 `youtube.com/activate` 输入）
 - **去广告**：JSON 响应剔除 `adPlacements/playerAds/adSlots`、屏蔽广告请求域名、自动跳过残留贴片
 - **不膨胀**：启动/退出时检测缓存，超限即清理（不影响登录）

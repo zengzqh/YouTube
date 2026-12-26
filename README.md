@@ -1,7 +1,7 @@
 # LiteTube
 
 极简 YouTube 客户端（手机版 + 小米电视 / Android TV 版），Android 6.0+。
-**不含代理**：只有 WebView 播放、去广告、电视码登录、遥控器适配，APK 约 90 KB。
+**不含代理**：只有 WebView 播放、去广告、电视码登录、遥控器适配，**APK 约 45 KB**。
 
 ```
 .
@@ -17,10 +17,10 @@
 
 | 文件 | 说明 | 体积 |
 |---|---|---|
-| `app-tv-armeabi-v7a-release.apk` | **小米电视 / Android 6 电视（32 位，最常用）** | ~90 KB |
-| `app-tv-arm64-v8a-release.apk` | 64 位电视 | ~90 KB |
-| `app-phone-armeabi-v7a-release.apk` | 手机版 32 位 | ~90 KB |
-| `app-phone-arm64-v8a-release.apk` | 手机版 64 位（现代手机） | ~90 KB |
+| `app-tv-armeabi-v7a-release.apk` | **小米电视 / Android 6 电视（32 位，最常用）** | ~45 KB |
+| `app-tv-arm64-v8a-release.apk` | 64 位电视 | ~45 KB |
+| `app-phone-armeabi-v7a-release.apk` | 手机版 32 位 | ~45 KB |
+| `app-phone-arm64-v8a-release.apk` | 手机版 64 位（现代手机） | ~45 KB |
 
 > 四个包内容完全一致（没有原生库），按名字装哪个都行。
 > **前提**：设备本身要能访问 YouTube —— 例如路由器已科学上网、或系统里另装了代理 App。
@@ -34,7 +34,7 @@ Xray 内核）。这条路能通，但代价是体积、常驻内存和一整套
 - 删除：Xray 内核与纯 Java 内核、本地 HTTP 代理（`127.0.0.1:10809`）、WebView 代理/广播/请求拦截三套兼容层、
   节点与订阅管理、扫码添加代理、内核切换、自检
 - 保留：WebView 播放、去广告（`assets/ads.js`）、电视码登录、遥控器/长按返回、UA 切换、缓存清理
-- 代码从 ~3900 行降到 ~1000 行，APK 从 13 MB 回到 ~90 KB，没有子进程、没有原生库
+- 代码从 ~3900 行降到 ~700 行，APK 从 13 MB 降到 **45 KB**，没有子进程、没有原生库
 
 还想用带代理的版本？旧 Release 都留着：
 
