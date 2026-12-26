@@ -1,0 +1,80 @@
+plugins {
+    id 'com.android.application'
+}
+
+def ksFile = System.getenv("KS_FILE")
+
+android {
+    namespace 'com.lite.tube'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.lite.tube'
+        minSdk 23            // Android 6.0
+        targetSdk 33
+        versionCode 5
+        versionName '1.4.0'
+    }
+
+    flavorDimensions 'device'
+    productFlavors {
+        tv {
+            dimension 'device'
+            buildConfigField 'boolean', 'IS_TV', 'true'
+            resValue 'string', 'app_name', 'LiteTube TV'
+        }
+        phone {
+            dimension 'device'
+            buildConfigField 'boolean', 'IS_TV', 'false'
+            resValue 'string', 'app_name', 'LiteTube'
+        }
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
+
+    // 按 CPU 架构拆包：本版本没有原生库，各包内容相同，只是保持 4 个安装包的形式
+    splits {
+        abi {
+            enable true
+            reset()
+            include 'armeabi-v7a', 'arm64-v8a'
+            universalApk false
+        }
+    }
+
+    signingConfigs {
+        release {
+            if (ksFile) {
+                storeFile file(ksFile)
+                storePassword System.getenv("KS_PASS")
+                keyAlias System.getenv("KS_ALIAS")
+                keyPassword System.getenv("KS_PASS")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            signingConfig ksFile ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.8.0'
+}

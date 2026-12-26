@@ -1,0 +1,166 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main, master]
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: '顺便发布到 Release 的 tag（留空则不发）'
+        default: ''
+      commit_apks:
+        description: '把 4 个 APK 提交到当前分支的 apk/ 目录（默认不提交）'
+        type: boolean
+        default: false
+      skip_build:
+        description: '只跑内核自测、跳过打包（调试用）'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+defaults:
+  run:
+    working-directory: litetube
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      KS_PASS: ${{ secrets.KS_PASS || 'litetube123' }}
+      KS_ALIAS: ${{ secrets.KS_ALIAS || 'lt' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v4
+
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.7'
+
+      # 签名：优先用仓库 Secrets（KS_BASE64 / KS_PASS / KS_ALIAS），
+      # 没有则自动生成并缓存一个，这样后续构建尽量保持同一签名，可以覆盖安装。
+      - name: 恢复签名缓存
+        uses: actions/cache@v6
+        with:
+          path: ~/ks
+          key: litetube-keystore-v2
+
+      - name: 准备签名密钥
+        working-directory: .
+        env:
+          KS_B64: ${{ secrets.KS_BASE64 }}
+        run: |
+          mkdir -p ~/ks
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > ~/ks/release.jks
+          elif [ ! -f ~/ks/release.jks ]; then
+            keytool -genkeypair -keystore ~/ks/release.jks -alias "$KS_ALIAS" \
+              -keyalg RSA -keysize 2048 -validity 36500 \
+              -storepass "$KS_PASS" -keypass "$KS_PASS" -dname "CN=LiteTube"
+          fi
+          echo "KS_FILE=$HOME/ks/release.jks" >> "$GITHUB_ENV"
+
+      - name: 构建 手机版 + TV 版
+        if: ${{ !inputs.skip_build }}
+        run: |
+          set -o pipefail
+          gradle assemblePhoneRelease assembleTvRelease --no-daemon --stacktrace \
+            2>&1 | tee "$RUNNER_TEMP/build.log"
+
+      - name: 构建日志（失败时）
+        if: failure()
+        run: |
+          f="$RUNNER_TEMP/build.log"
+          [ -f "$f" ] || exit 0
+          grep -E "error: |错误|Execution failed|What went wrong|FAILURE" -A3 "$f" | tail -n 40 | tr '\n' '|' | tail -c 3500 | sed 's/^/::error::/' || tail -n 40 "$f" | tr '\n' '|' | tail -c 3500 | sed 's/^/::error::/'
+
+      # 4 个安装包：tv/phone × armeabi-v7a/arm64-v8a，每个包只带自己架构的 Xray 内核。
+      - name: 整理产物
+        if: ${{ !inputs.skip_build }}
+        working-directory: .
+        run: |
+          set -e
+          mkdir -p out
+          find litetube/app/build/outputs/apk -name '*-release.apk' -exec cp {} out/ \;
+          for flavor in phone tv; do
+            for abi in armeabi-v7a arm64-v8a; do
+              dst="out/app-$flavor-$abi-release.apk"
+              if [ ! -f "$dst" ]; then
+                src=$(ls out/app-$flavor-*release.apk 2>/dev/null | head -1 || true)
+                if [ -n "$src" ]; then cp "$src" "$dst"; fi
+              fi
+            done
+          done
+          find out -name '*.apk' \
+            ! -name 'app-phone-armeabi-v7a-release.apk' \
+            ! -name 'app-phone-arm64-v8a-release.apk' \
+            ! -name 'app-tv-armeabi-v7a-release.apk' \
+            ! -name 'app-tv-arm64-v8a-release.apk' -delete
+          ls -lh out
+
+      # 只读地打印产物信息，方便在没有下载权限的环境里核对
+      - name: 产物体检
+        if: ${{ !inputs.skip_build }}
+        working-directory: .
+        run: |
+          { ls -lh out;
+            unzip -l out/app-tv-armeabi-v7a-release.apk | tail -8;
+            echo '--- badging ---';
+            AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 2>/dev/null | tail -1)
+            [ -n "$AAPT" ] && "$AAPT" dump badging out/app-tv-armeabi-v7a-release.apk 2>/dev/null | head -4 || true;
+          } 2>&1 | tr '\n' '|' | sed 's/^/::notice::/'
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !inputs.skip_build }}
+        with:
+          name: LiteTube-apks
+          path: out/*.apk
+
+      # 可选：把产物提交回分支，方便没有 Release 下载权限的环境直接取文件
+      - name: 提交 APK 到分支
+        if: inputs.commit_apks && !inputs.skip_build
+        working-directory: .
+        run: |
+          set -e
+          git config user.name "litetube-ci"
+          git config user.email "ci@users.noreply.github.com"
+          mkdir -p apk
+          cp out/*.apk apk/
+          git add -f apk
+          git commit -m "chore(ci): 临时提交 4 个 APK（供取件，稍后移除）"
+          git push origin "HEAD:${{ github.ref_name }}"
+
+      - name: 发布 Release
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.release_tag || github.ref_name }}
+          name: LiteTube ${{ inputs.release_tag || github.ref_name }}（无代理版）
+          files: out/*.apk
+          generate_release_notes: true
+          body: |
+            LiteTube 1.4.0 —— 去掉内置代理，只留应用本体。
+
+            - 删除了全部代理相关代码（Xray / 纯 Java 内核、本地 HTTP 代理、请求拦截、节点与订阅、扫码添加、内核切换、自检）
+            - 应用只做这些事：加载 YouTube（TV 界面 / 手机界面）、去广告、电视码登录、遥控器适配、缓存清理
+            - **前提**：设备网络要能直接访问 YouTube（路由器已科学上网，或系统里另有代理 App）
+            - APK 只有约 45 KB；不含任何原生库（4 个包内容相同，按名字装即可）
+            - 想继续用带代理的版本：v1.2.0（纯 Java 内核，~90 KB）/ v1.3.0（Xray 内核，~13 MB）
+
+            四个安装包：
+            | 文件 | 设备 |
+            |---|---|
+            | app-tv-armeabi-v7a-release.apk | 小米电视 / Android 6 电视（32 位，最常用） |
+            | app-tv-arm64-v8a-release.apk | 64 位电视 |
+            | app-phone-armeabi-v7a-release.apk | 手机 32 位 |
+            | app-phone-arm64-v8a-release.apk | 手机 64 位（现代手机） |
+
+            > 四个包内容一致；升级前若有旧版本，覆盖安装即可（同一签名）。
